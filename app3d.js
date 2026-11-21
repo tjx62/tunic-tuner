@@ -91,6 +91,7 @@ function applyTunic(hex){
 }
 
 window.__tunicApply = applyTunic;
+window.__view = { camera: camera, controls: controls, scene: scene }; // debug/screenshot hook
 window.__pendingTunic = window.__pendingTunic || null;
 
 const loader = new GLTFLoader();
@@ -99,8 +100,7 @@ async function addGlb(b64, which, xpos, yaw){
   return new Promise(function(resolve, reject){
     loader.parse(b64ab(b64), '', function(gltf){
       prepRoot(gltf.scene, which);
-      if (which === 'child') straightenLegs(gltf.scene);
-      levelBoots(gltf.scene, which);
+      if (which === 'child') repostLegs(gltf.scene);
       gltf.scene.position.x = xpos;
       gltf.scene.rotation.y = yaw || 0; // per-model facing correction (radians)
       scene.add(gltf.scene);
@@ -111,169 +111,99 @@ async function addGlb(b64, which, xpos, yaw){
   });
 }
 
-// Young Link's mesh is baked with the legs splayed out (it's a static OoT pose),
-// so straighten it at load: slide each leg's vertices sideways as a smooth
-// function of height. Same function for thigh, shin and boot, so nothing tears.
-// Mesh-local axes: x forward, y up, z left/right; hips sit near y=1.38.
-const LEG_FIX = { // material name -> share of the correction applied
-  mtl_06005000_ZZENV_NOCULL: 1, mtl_06005B80: 1, mtl_06005F80: 1, mtl_06005A80: 0.6
-};
-const LEG_HIP_Y = 1.38, LEG_HIP_Z = 0.17, LEG_FOOT_Z = 0.26;
-const LEG_CENTER = [[LEG_HIP_Y, 0.17], [0.66, 0.40], [0.25, 0.50], [0, 0.52]]; // [y, |z|] of the splayed leg
-function legCenterZ(y){
-  for (let i = 0; i < LEG_CENTER.length - 1; i++){
-    const a = LEG_CENTER[i], b = LEG_CENTER[i + 1];
-    if (y <= a[0] && y >= b[0]) return a[1] + (b[1] - a[1]) * (a[0] - y) / (a[0] - b[0]);
+// Young Link's N64 mesh is built from rigid per-limb pieces, but baked with both legs
+// abducted about 15-17 degrees (so the soles are rolled with the outer edge up). Per leg, the
+// skin shin, boot shaft and foot are three separate welded islands that share their joint rings,
+// so we put the whole lower leg back upright with ONE rigid rotation about the hip (the top ring
+// of the shin): the angle is whatever levels the sole. Nothing is blended or sheared, so no
+// triangle changes shape and no seam opens. The leg is then dropped rigidly so the sole is on y=0.
+// Adult's legs are already upright in the file (sole within ~0.2 degrees), so he is left alone.
+// Mesh-local axes (child): x forward, y up, z left/right.
+const LEG_MATS = ['mtl_06005A80', 'mtl_06005B80', 'mtl_06005F80']; // skin shin, boot shaft, foot
+const LEG_MAX_Y = 1.2; // islands of these materials that stay below this are leg pieces (arms/hands are higher)
+
+function weldedIslands(geom){
+  const p = geom.attributes.position, idx = geom.index;
+  const key = new Map(), w = new Array(p.count);
+  for (let i = 0; i < p.count; i++){
+    const k = p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3);
+    if (!key.has(k)) key.set(k, key.size);
+    w[i] = key.get(k);
   }
-  return y < 0 ? LEG_CENTER[3][1] : LEG_HIP_Z;
-}
-function straightenLegs(root){
-  root.traverse(function(o){
-    if (!o.isMesh || Array.isArray(o.material) || !o.material) return;
-    const k = LEG_FIX[o.material.name];
-    if (!k) return;
-    const p = o.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++){
-      const y = p.getY(i), z = p.getZ(i);
-      if (y >= LEG_HIP_Y) continue;
-      if (k < 1 && Math.abs(z) > 0.6) continue; // leave anything wide (sleeves) alone
-      const t = (LEG_HIP_Y - y) / LEG_HIP_Y;
-      const shift = legCenterZ(y) - (LEG_HIP_Z + (LEG_FOOT_Z - LEG_HIP_Z) * t);
-      p.setZ(i, z - Math.sign(z) * shift * k);
-    }
-    p.needsUpdate = true;
-    o.geometry.computeBoundingBox();
-    o.geometry.computeBoundingSphere();
-  });
+  const par = Array.from({ length: key.size }, function(_, i){ return i; });
+  const find = function(x){ while (par[x] !== x){ par[x] = par[par[x]]; x = par[x]; } return x; };
+  const n = idx ? idx.count : p.count;
+  for (let i = 0; i + 2 < n; i += 3){
+    const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
+    par[find(w[b])] = find(w[a]); par[find(w[c])] = find(w[a]);
+  }
+  const groups = new Map();
+  for (let i = 0; i < p.count; i++){
+    const r = find(w[i]);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(i);
+  }
+  return Array.from(groups.values());
 }
 
-// Both models bake the boots in as static meshes, so they also come in a bit
-// crooked (Young Link's soles are rolled ~20 degrees with the outer edge up and
-// the shaft leans; Adult's shaft leans outward). Per boot we (1) roll the foot about
-// the sole centre until the sole is level, tapering the roll to nothing at the top of
-// the boot so it blends into the shin, (2) lean the shaft back over the sole so it
-// stands vertical, and (3) drop the boot so the sole sits at floor level. Same weights
-// for every vertex, so nothing tears. L = left/right axis, y = up.
-const BOOT_FIX = {
-  child: { lat: 'z', sign: -1, y1: 0.2, y2: 0.66,
-           boot: ['mtl_06005F80', 'mtl_06005B80'], also: ['mtl_06005A80'] },
-  adult: { lat: 'x', sign: 1, y1: 0.3, y2: 0.96,
-           boot: ['mtl_06006480', 'mtl_06006080', 'mtl_06006280'], also: ['mtl_06005E80'] }
-};
-function levelBoots(root, which){
-  const cfg = BOOT_FIX[which];
-  if (!cfg) return;
-  const ax = cfg.lat === 'x' ? 'getX' : 'getZ', st = cfg.lat === 'x' ? 'setX' : 'setZ';
-  const fx = cfg.lat === 'x' ? 'getZ' : 'getX', fs = cfg.lat === 'x' ? 'setZ' : 'setX'; // front/back axis
-  const all = [];
+function repostLegs(root){
+  const pieces = []; // { geom, verts[], side }
   root.traverse(function(o){
-    if (o.isMesh && !Array.isArray(o.material) && o.material &&
-        (cfg.boot.indexOf(o.material.name) >= 0 || cfg.also.indexOf(o.material.name) >= 0)) all.push(o);
+    if (!o.isMesh || !o.material || Array.isArray(o.material) || LEG_MATS.indexOf(o.material.name) < 0) return;
+    const p = o.geometry.attributes.position;
+    for (const verts of weldedIslands(o.geometry)){
+      let top = -1e9, zs = 0;
+      for (const i of verts){ top = Math.max(top, p.getY(i)); zs += p.getZ(i); }
+      if (top < LEG_MAX_Y) pieces.push({ geom: o.geometry, verts: verts, name: o.material.name, side: zs > 0 ? 1 : -1 });
+    }
   });
-  const meshes = all.filter(function(o){ return cfg.boot.indexOf(o.material.name) >= 0; });
-  const smooth = function(a, b, v){ const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (const side of [1, -1]){
-    // sole plane fit y = a*L + c over the low boot vertices; centres of sole and top
-    let n = 0, sL = 0, sy = 0, sLL = 0, sLy = 0, nt = 0, minY = 1e9;
-    // extents (min/max) of the boot's top rim and of the leg just above it, on both horizontal axes
-    const topR = { l0: 1e9, l1: -1e9, f0: 1e9, f1: -1e9 }, legR = { l0: 1e9, l1: -1e9, f0: 1e9, f1: -1e9 };
-    const grow = function(r, L, F){ r.l0 = Math.min(r.l0, L); r.l1 = Math.max(r.l1, L); r.f0 = Math.min(r.f0, F); r.f1 = Math.max(r.f1, F); };
-    for (const o of meshes){
-      if (cfg.boot.indexOf(o.material.name) < 0) continue;
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++){
-        const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side <= 0) continue;
-        if (y < 0.15){ n++; sL += L; sy += y; sLL += L * L; sLy += L * y; }
-        if (y > cfg.y2 - 0.12 && y <= cfg.y2){ nt++; grow(topR, L, p[fx](i)); }
-      }
+    const leg = pieces.filter(function(q){ return q.side === side; });
+    const skin = leg.find(function(q){ return q.name === LEG_MATS[0]; });
+    const foot = leg.find(function(q){ return q.name === LEG_MATS[2]; });
+    if (!skin || !foot) continue;
+    // sole plane: least-squares line y = s*z through the lowest vertices of the foot
+    const fp = foot.geom.attributes.position;
+    let low = 1e9;
+    for (const i of foot.verts) low = Math.min(low, fp.getY(i));
+    let n = 0, sz = 0, sy = 0, szz = 0, szy = 0;
+    for (const i of foot.verts){
+      const y = fp.getY(i), z = fp.getZ(i);
+      if (y > low + 0.17) continue;
+      n++; sz += z; sy += y; szz += z * z; szy += z * y;
     }
-    // where the leg sits just above the boot: that is the line the shaft should stand on
-    let nl = 0;
-    for (const o of all){
-      if (cfg.also.indexOf(o.material.name) < 0) continue;
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++){
-        const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side > 0 && y >= cfg.y2 - 0.06 && y < cfg.y2 + 0.12){ nl++; grow(legR, L, p[fx](i)); }
+    const den = szz - sz * sz / n;
+    if (n < 3 || den < 1e-9) continue;
+    const phi = -Math.atan((szy - sz * sy / n) / den); // rotation about x that levels the sole
+    // hip pivot: centre of the shin's top ring
+    const sp = skin.geom.attributes.position;
+    let top = -1e9;
+    for (const i of skin.verts) top = Math.max(top, sp.getY(i));
+    let py = 0, pz = 0, pn = 0;
+    for (const i of skin.verts){ if (sp.getY(i) > top - 0.12){ py += sp.getY(i); pz += sp.getZ(i); pn++; } }
+    py /= pn; pz /= pn;
+    const c = Math.cos(phi), s = Math.sin(phi);
+    // lowest point of the foot after rotating, so the leg can be dropped onto y=0
+    let minY = 1e9;
+    for (const i of foot.verts) minY = Math.min(minY, (fp.getZ(i) - pz) * s + (fp.getY(i) - py) * c + py);
+    const done = new Set();
+    for (const q of leg){
+      const p = q.geom.attributes.position, nr = q.geom.attributes.normal;
+      for (const i of q.verts){
+        const dz = p.getZ(i) - pz, dy = p.getY(i) - py;
+        p.setY(i, dz * s + dy * c + py - minY);
+        p.setZ(i, dz * c - dy * s + pz);
+        if (nr){ const nz = nr.getZ(i), ny = nr.getY(i); nr.setY(i, nz * s + ny * c); nr.setZ(i, nz * c - ny * s); }
       }
-    }
-    if (n < 3 || !nt || !nl) continue;
-    const mL = sL / n, den = sLL - n * mL * mL;
-    const slope = den > 1e-9 ? (sLy - n * mL * (sy / n)) / den : 0;
-    const phi = -Math.atan(slope);
-    // lowest point of the sole once rolled, so we can set it on the floor
-    minY = 1e9;
-    for (const o of meshes){
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++){
-        const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side > 0 && y < 0.15) minY = Math.min(minY, (L - mL) * Math.sin(phi) + y * Math.cos(phi));
-      }
-    }
-    const legL = (legR.l0 + legR.l1) / 2, legF = (legR.f0 + legR.f1) / 2;
-    const offSole = legL - mL;            // slide the sole centre under the leg
-    const offTop = legL - (topR.l0 + topR.l1) / 2;      // and the shaft top onto the leg
-    // if the boot's top opening is wider than the leg entering it, narrow the upper shaft to match (never widen)
-    const fitS = function(leg0, leg1, top0, top1){ return Math.min(1, Math.max(0.8, (leg1 - leg0) / Math.max(1e-6, top1 - top0))); };
-    const scL = fitS(legR.l0, legR.l1, topR.l0, topR.l1), scF = fitS(legR.f0, legR.f1, topR.f0, topR.f1);
-    const offF = legF - (topR.f0 + topR.f1) / 2;        // and front/back too (the sole stays put)
-    for (const o of meshes){
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++){
-        const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side <= 0 || y >= cfg.y2) continue;
-        const w = 1 - smooth(cfg.y1, cfg.y2, y);       // 1 on the foot, 0 at the top of the boot
-        const a = phi * w, c = Math.cos(a), s = Math.sin(a);
-        const dl = L - mL;
-        let nL = mL + dl * c - y * s, ny = dl * s + y * c;
-        nL += offSole + (offTop - offSole) * smooth(0, cfg.y2, y); // stand the shaft up over the sole
-        ny -= minY * w;                                // sole sits on the floor
-        const ws = smooth(cfg.y2 - 0.25, cfg.y2, y);   // narrowing only toward the top rim
-        const nF = p[fx](i) + offF * smooth(cfg.y1, cfg.y2, y);
-        p[st](i, cfg.sign * (legL + (nL - legL) * (1 + (scL - 1) * ws)));
-        p[fs](i, legF + (nF - legF) * (1 + (scF - 1) * ws));
-        p.setY(i, ny);
-      }
+      done.add(q.geom);
     }
   }
-  // The boot's top rim (and the leg's bottom edge that meets it) is baked tilted, which shows
-  // as a slanted, stepped cuff. Fit a plane to the rim per boot and shear the rim level;
-  // boot and leg use the same function so they stay stitched, fading out above and below.
-  for (const side of [1, -1]){
-    const pts = [];
-    for (const o of meshes){
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++){
-        const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side > 0 && y > cfg.y2 - 0.1 && y <= cfg.y2) pts.push([L, p[fx](i), y]);
-      }
-    }
-    if (pts.length < 4) continue;
-    const m = [0, 1, 2].map(function(k){ return pts.reduce(function(s, q){ return s + q[k]; }, 0) / pts.length; });
-    let sll = 0, sff = 0, slf = 0, sly = 0, sfy = 0;
-    for (const q of pts){
-      const l = q[0] - m[0], f = q[1] - m[1], yy = q[2] - m[2];
-      sll += l * l; sff += f * f; slf += l * f; sly += l * yy; sfy += f * yy;
-    }
-    const det = sll * sff - slf * slf;
-    if (Math.abs(det) < 1e-9) continue;
-    const a = (sly * sff - sfy * slf) / det, b = (sfy * sll - sly * slf) / det;
-    for (const o of all){
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++){
-        const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side <= 0) continue;
-        const w = smooth(cfg.y2 - 0.3, cfg.y2 - 0.1, y) * (1 - smooth(cfg.y2, cfg.y2 + 0.15, y));
-        if (w <= 0) continue;
-        p.setY(i, y - w * (a * (L - m[0]) + b * (p[fx](i) - m[1])));
-      }
-    }
-  }
-  for (const o of all){
-    o.geometry.attributes.position.needsUpdate = true;
-    o.geometry.computeBoundingBox();
-    o.geometry.computeBoundingSphere();
+  const seen = new Set();
+  for (const q of pieces){
+    if (seen.has(q.geom)) continue; seen.add(q.geom);
+    q.geom.attributes.position.needsUpdate = true;
+    if (q.geom.attributes.normal) q.geom.attributes.normal.needsUpdate = true;
+    q.geom.computeBoundingBox(); q.geom.computeBoundingSphere();
   }
 }
 
