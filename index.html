@@ -32,6 +32,7 @@
     display:grid;grid-template-columns:minmax(300px,360px) minmax(340px,1fr);
     gap:18px;max-width:1020px;margin:18px auto 30px;padding:0 16px;
   }
+  .rightcol{min-width:0;align-self:start}
   @media (max-width:860px){main{grid-template-columns:1fr}}
   .panel{
     background:linear-gradient(180deg,var(--card) 0%,var(--card2) 100%);
@@ -167,6 +168,7 @@
     </div>
     <p class="note"><b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.</p>
     </section>
+  <div class="rightcol">
   <div id="modeswitch">
     <button id="modeSvg" class="modebtn on" title="Stylized vector previews">Stylized preview</button>
     <button id="mode3d" class="modebtn" title="Real N64 models recolored live">Real model (experimental)</button>
@@ -303,6 +305,7 @@
       <h3>Adult Link</h3>
     </div>
   </section>
+  </div>
 </main>
 
 <footer>Unofficial fan tool. Sprites are stylized recreations — no game assets used.</footer>
