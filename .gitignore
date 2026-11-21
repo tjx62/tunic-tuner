@@ -1,0 +1,12 @@
+# dev debris (superseded test pages / sprite pipeline)
+index-v1-svg.html
+app.js
+cmp.html
+faces.html
+orient.html
+test3d.html
+yaw*.html
+*_A.png
+*_color.png
+*_mask.png
+verify_*.png

@@ -1,0 +1,24 @@
+# Tunic Tint — OoT Tunic Color Picker
+
+Pick a color, get the hex code, and watch it hit Young Link & Adult Link — Ocarina of Time style. Donate-hex approved.
+
+## Run
+- Double-click `Start.bat` (starts a local static server and opens the app), **or**
+- `python -m http.server 8813 --directory C:/path/to/tunic-picker` then open `http://localhost:8813/index.html`
+
+An HTTP server is required because the app loads ES modules (three.js) for the real-model viewer.
+
+## Features
+- HSV color wheel + brightness, donate-style hex input (`#` optional), canon presets (Kokiri/Goron/Zora + fun ones), random
+- Live preview on **Young Link** and **Adult Link** — the real N64 models (`object_link_child` / `object_link_boy`), rebaked as static GLBs and embedded base64
+- Tunic recoloring uses the game's own technique: grayscale tunic-mask textures multiplied by one palette color, with the in-viewer materials tinted directly
+- R8G8B8 → R5G5B5 quantization chips: shows the donated hex and the true in-game color OoT can display (16-bit palettes snap 8-bit codes)
+- "Stylized preview" vector mode as a fallback view
+
+## Layout
+- `index.html` — picker UI, presets, quantization chips, mode toggle
+- `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors tunic materials live
+- `object_link_child.glb` / `object_link_boy.glb` — baked static meshes (mirrored inside app3d.js as base64)
+- `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
+
+URL params: `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` to center a model.

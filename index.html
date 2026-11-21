@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunic Tint — OoT Tunic Color Picker</title>
+<style>
+  :root{
+    --tunic:#3b9b24; --tshade:#276716; --thilite:#74ba64; --tsoft:#30841c; --tsoftHi:#54aa40;
+    --bg1:#0d130c; --bg2:#070a06;
+    --card:#121a10; --card2:#0e150c;
+    --gold:#d3b25a; --gold-dim:#8a7434;
+    --ink:#e8e2cf; --muted:#9aa08c; --line:#2a3524;
+    --chip-w:#f2f2f2;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Segoe UI",system-ui,Arial,sans-serif;
+    color:var(--ink);
+    min-height:100vh;
+    background:radial-gradient(1100px 700px at 50% -10%, #16210f 0%, var(--bg1) 45%, var(--bg2) 100%);
+  }
+  header{text-align:center;padding:34px 16px 10px}
+  .triforce{width:56px;height:50px;display:block;margin:0 auto 6px;filter:drop-shadow(0 0 10px rgba(211,178,90,.45))}
+  h1{
+    font-family:Georgia,"Times New Roman",serif;color:var(--gold);letter-spacing:.34em;
+    font-size:clamp(26px,4.4vw,40px);margin:8px 0 4px;text-transform:uppercase;font-weight:600;
+  }
+  .sub{color:var(--muted);margin:0;font-size:14.5px;max-width:640px;margin:0 auto}
+  main{
+    display:grid;grid-template-columns:minmax(300px,360px) minmax(340px,1fr);
+    gap:18px;max-width:1020px;margin:18px auto 30px;padding:0 16px;
+  }
+  @media (max-width:860px){main{grid-template-columns:1fr}}
+  .panel{
+    background:linear-gradient(180deg,var(--card) 0%,var(--card2) 100%);
+    border:1px solid var(--line);border-radius:14px;padding:20px;
+  }
+  .controls{align-self:start}
+  h2{
+    font-family:Georgia,serif;color:var(--gold);font-size:13px;letter-spacing:.28em;
+    text-transform:uppercase;margin:0 0 14px;font-weight:600;
+  }
+  h2 span{color:var(--muted);letter-spacing:.18em}
+  .wheel-wrap{position:relative;width:224px;height:224px;margin:0 auto 4px}
+  #wheel{width:224px;height:224px;border-radius:50%;cursor:crosshair;touch-action:none;display:block;
+    box-shadow:0 0 0 1px #000 inset, 0 8px 26px rgba(0,0,0,.5)}
+  #dot{
+    position:absolute;width:18px;height:18px;border-radius:50%;transform:translate(-50%,-50%);
+    border:2.5px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.55);pointer-events:none;
+  }
+  .val-row{display:flex;align-items:center;gap:10px;margin:14px 6px 10px}
+  .val-row label{font-size:12px;color:var(--muted);letter-spacing:.08em;white-space:nowrap}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;height:10px;border-radius:6px;outline:none;
+    background:linear-gradient(90deg,#000,#fff);box-shadow:0 0 0 1px #000, 0 0 0 2px var(--line);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--gold);
+    border:2px solid #1b1508;cursor:pointer;
+  }
+  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}
+  .preset{
+    display:flex;align-items:center;gap:7px;background:#0b110a;border:1px solid var(--line);
+    color:var(--ink);border-radius:999px;padding:6px 12px 6px 7px;font-size:12px;cursor:pointer;
+    min-height:32px;
+  }
+  .preset:hover{border-color:var(--gold-dim)}
+  .preset .dot{width:15px;height:15px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6) inset}
+  .hexrow{display:flex;align-items:stretch;border:2px solid var(--line);border-radius:10px;overflow:hidden;margin:6px 0 10px;background:#0b110a}
+  .hexrow.err{border-color:#c0392b;animation:shake .3s}
+  @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  .hexrow .hash{display:flex;align-items:center;padding:0 4px 0 12px;color:var(--gold-dim);font-weight:700;font-size:16px}
+  #hex{
+    flex:1;background:transparent;border:0;outline:none;color:#fff;
+    font-family:Consolas,monospace;font-size:21px;letter-spacing:.28em;padding:11px 8px 11px 2px;text-transform:uppercase;
+    min-width:0;
+  }
+  .hexnote{font-size:11px;color:var(--muted);margin:2px 2px 12px}
+  .btnrow{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  button.act{
+    background:#0b110a;border:1px solid var(--line);color:var(--ink);border-radius:10px;
+    padding:9px 14px;font-size:13px;cursor:pointer;min-height:38px;
+  }
+  button.act:hover{border-color:var(--gold-dim);color:#fff}
+  button.act.gold{background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600}
+  button.act.gold:hover{filter:brightness(1.08);color:#1b1508}
+  .qlist{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+  .qrow{display:flex;align-items:center;gap:12px}
+  .qrow .chip{width:34px;height:26px;border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
+  .qrow .lab{font-size:11px;color:var(--muted);letter-spacing:.1em;width:110px}
+  .qrow code{font-family:Consolas,monospace;font-size:14px;color:var(--ink)}
+  .qrow code.ghost{color:var(--muted)}
+  .note{font-size:11.5px;line-height:1.55;color:var(--muted);margin:14px 0 0}
+  .note b{color:var(--gold);font-weight:600}
+  .preview{display:flex;gap:16px;flex-wrap:wrap}
+  .card{
+    background:radial-gradient(340px 240px at 50% 30%, #1a2412 0%, var(--card2) 100%);
+    border:1px solid var(--line);border-radius:14px;flex:1;min-width:250px;
+    padding:14px 14px 16px;text-align:center;
+  }
+  .card svg{width:100%;max-width:240px;height:auto;display:block;margin:0 auto}
+  .card h3{
+    font-family:Georgia,serif;color:var(--gold);font-size:12px;letter-spacing:.3em;
+    text-transform:uppercase;margin:6px 0 0;font-weight:600;
+  }
+  .tmain{fill:var(--tunic)}
+  .tshade{fill:var(--tshade)}
+  .thilite{fill:var(--thilite)}
+  .ts{stroke:var(--tunic);fill:none}
+  .slitshade{fill:var(--tshade)}
+  .soft{fill:var(--tsoft)}
+  .thilite.soft{fill:var(--tsoftHi)}
+  footer{text-align:center;color:#565e4c;font-size:11px;padding:8px 0 26px}
+  @media (prefers-reduced-motion:reduce){.hexrow.err{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <svg class="triforce" viewBox="0 0 60 54" aria-hidden="true">
+    <g fill="#d3b25a">
+      <path d="M30 0 L44 26 L16 26 Z"/>
+      <path d="M14 30 L28 52 L0 52 Z" opacity=".92"/>
+      <path d="M46 30 L60 52 L32 52 Z" opacity=".92"/>
+    </g>
+  </svg>
+  <h1>Tunic Tint</h1>
+  <p class="sub">Pick a color, get the hex code — and watch it hit Young &amp; Adult Link, Ocarina of Time style. Donate-hex approved.</p>
+</header>
+
+<main>
+  <section class="panel controls" aria-label="Color picker">
+    <h2>Color Picker <span>/ wheel + hex</span></h2>
+
+    <div class="wheel-wrap">
+      <canvas id="wheel" width="448" height="448" aria-label="Color wheel"></canvas>
+      <div id="dot"></div>
+    </div>
+
+    <div class="val-row">
+      <label for="val">Brightness</label>
+      <input type="range" id="val" min="0" max="100" value="100">
+    </div>
+
+    <div class="swatches" id="presets" aria-label="Preset colors"></div>
+
+    <div class="hexrow" id="hexrow">
+      <span class="hash">#</span>
+      <input id="hex" maxlength="6" spellcheck="false" autocomplete="off" placeholder="a8c430" aria-label="Hex color code">
+    </div>
+    <p class="hexnote">Type a 6-digit donation hex — what chat sent the streamer.</p>
+
+    <div class="btnrow">
+      <button class="act gold" id="random">Random donation</button>
+      <button class="act" id="copyRaw">Copy donated hex</button>
+      <button class="act" id="copyQ">Copy in-game hex</button>
+    </div>
+
+    <div class="qlist">
+      <div class="qrow">
+        <span class="chip" id="chipRaw"></span><span class="lab">Donated (R8G8B8)</span><code id="hexRaw" class="ghost">—</code>
+      </div>
+      <div class="qrow">
+        <span class="chip" id="chipQ"></span><span class="lab">In-game (R5G5B5)</span><code id="hexQ" class="ghost">—</code>
+      </div>
+    </div>
+    <p class="note"><b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.</p>
+    </section>
+  <div id="modeswitch">
+    <button id="modeSvg" class="modebtn on" title="Stylized vector previews">Stylized preview</button>
+    <button id="mode3d" class="modebtn" title="Real N64 models recolored live">Real model (experimental)</button>
+  </div>
+  <div id="modelwrap">
+    <canvas id="gl"></canvas>
+    <div id="mstatus">LOADING REAL MODELS…</div>
+  </div>
+
+
+  <section class="preview" aria-label="Live preview">
+    <div class="card">
+      <!-- ============ YOUNG LINK ============ -->
+      <svg viewBox="0 0 200 290" role="img" aria-label="Young Link preview">
+        <ellipse cx="100" cy="274" rx="54" ry="9" fill="#000" opacity=".38"/>
+        <!-- hat tail behind head -->
+        <path class="tshade" d="M122 78 Q166 94 178 146 Q148 128 120 118 Z"/>
+        <!-- hat dome -->
+        <path class="tmain" d="M58 92 C58 40 74 26 100 26 C126 26 142 40 142 92 C126 83 74 83 58 92 Z"/>
+        <path class="tshade soft" d="M104 33 C125 33 136 47 134 82 C129 79 123 77 118 77 C126 51 121 39 104 33 Z"/>
+        <!-- ears -->
+        <path d="M60 120 L46 112 L51 132 Z" fill="#f3c9a0"/>
+        <path d="M140 120 L154 112 L149 132 Z" fill="#f3c9a0"/>
+        <!-- face -->
+        <ellipse cx="100" cy="122" rx="40" ry="35" fill="#f3c9a0"/>
+        <!-- hair bangs -->
+        <path fill="#e7c46c" d="M63 92 L70 110 L80 94 L88 112 L98 96 L107 112 L116 94 L125 110 L133 92 Q100 84 63 92 Z"/>
+        <!-- eyes -->
+        <ellipse cx="84" cy="124" rx="8.5" ry="11" fill="#fff"/>
+        <ellipse cx="84" cy="126" rx="5.5" ry="8" fill="#3f7d46"/>
+        <circle cx="83" cy="124" r="2.2" fill="#1e2e1b"/>
+        <circle cx="81.6" cy="121" r="1.5" fill="#fff"/>
+        <ellipse cx="116" cy="124" rx="8.5" ry="11" fill="#fff"/>
+        <ellipse cx="116" cy="126" rx="5.5" ry="8" fill="#3f7d46"/>
+        <circle cx="115" cy="124" r="2.2" fill="#1e2e1b"/>
+        <circle cx="113.6" cy="121" r="1.5" fill="#fff"/>
+        <!-- brows -->
+        <path d="M75 108 Q84 103 92 107" stroke="#c79a3f" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M108 107 Q116 103 125 108" stroke="#c79a3f" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- nose + mouth -->
+        <path d="M96.5 135 L103.5 135 L100 140 Z" fill="#e0a87e"/>
+        <path d="M94 146 Q100 152 106 146" stroke="#b97b57" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- neck -->
+        <path d="M92 152 L92 168 L108 168 L108 152 Q100 158 92 152 Z" fill="#e5b389"/>
+        <!-- arms: sleeves (tunic) then forearms (skin) -->
+        <path class="ts" d="M76 169 L60 191" stroke-width="21" stroke-linecap="round"/>
+        <path d="M60 191 L51 209" stroke="#f3c9a0" stroke-width="12" stroke-linecap="round"/>
+        <circle cx="50" cy="214" r="7" fill="#f3c9a0"/>
+        <path class="ts" d="M124 169 L140 191" stroke-width="21" stroke-linecap="round"/>
+        <path d="M140 191 L149 209" stroke="#f3c9a0" stroke-width="12" stroke-linecap="round"/>
+        <circle cx="150" cy="214" r="7" fill="#f3c9a0"/>
+        <!-- tunic -->
+        <path class="tmain" d="M76 160 Q100 151 124 160 L132 228 Q100 238 68 228 Z"/>
+        <path class="tshade soft" d="M124 160 L132 228 Q115 234 107 236 L113 162 Q119 161 124 160 Z"/>
+        <path class="thilite soft" d="M76 160 L70 200 L75 227 L82 162 Z"/>
+        <path class="tshade" d="M88 157 Q100 165 112 157 L112 165 Q100 172 88 165 Z"/>
+        <!-- belt -->
+        <path d="M67 211 L134 211 L133 219 Q100 225 68 219 Z" fill="#5f4026"/>
+        <rect x="93" y="209" width="14" height="12" rx="2.5" fill="#d8b44a"/>
+        <!-- legs -->
+        <path d="M84 230 L84 252" stroke="#efe4c4" stroke-width="15" stroke-linecap="round"/>
+        <path d="M116 230 L116 252" stroke="#efe4c4" stroke-width="15" stroke-linecap="round"/>
+        <!-- boots -->
+        <path d="M73 250 L95 250 L96 268 Q83 274 71 268 Z" fill="#7a4e2c"/>
+        <path d="M72 266 Q84 272 96 266 L96 269 Q84 275 72 269 Z" fill="#4a2f1a"/>
+        <path d="M105 250 L127 250 L129 268 Q116 274 104 268 Z" fill="#7a4e2c"/>
+        <path d="M104 266 Q116 272 128 266 L129 269 Q116 275 104 269 Z" fill="#4a2f1a"/>
+      </svg>
+      <h3>Young Link</h3>
+    </div>
+
+    <div class="card">
+      <!-- ============ ADULT LINK ============ -->
+      <svg viewBox="0 0 200 290" role="img" aria-label="Adult Link preview">
+        <ellipse cx="100" cy="274" rx="56" ry="9" fill="#000" opacity=".38"/>
+        <!-- hair back -->
+        <path fill="#dfb95c" d="M62 62 C60 30 76 18 100 18 C124 18 140 30 138 62 C140 78 138 92 132 104 L68 104 C62 92 60 78 62 62 Z"/>
+        <!-- neck -->
+        <path d="M94 90 L94 104 L106 104 L106 90 Z" fill="#e5b389"/>
+        <!-- ears -->
+        <path d="M66 66 L54 60 L58 78 Z" fill="#f3c9a0"/>
+        <path d="M134 66 L146 60 L142 78 Z" fill="#f3c9a0"/>
+        <!-- face -->
+        <ellipse cx="100" cy="64" rx="33" ry="30" fill="#f3c9a0"/>
+        <!-- bangs -->
+        <path fill="#e7c46c" d="M67 58 L74 42 L80 54 L88 38 L95 52 L100 36 L105 52 L112 38 L120 54 L126 42 L133 58 Q100 50 67 58 Z"/>
+        <!-- side locks -->
+        <path fill="#e7c46c" d="M66 58 C62 72 62 86 66 98 L74 94 C70 84 70 70 72 60 Z"/>
+        <path fill="#e7c46c" d="M134 58 C138 72 138 86 134 98 L126 94 C130 84 130 70 128 60 Z"/>
+        <!-- eyes: stern -->
+        <ellipse cx="88" cy="66" rx="7" ry="8.5" fill="#fff"/>
+        <ellipse cx="88" cy="68" rx="4.4" ry="6.2" fill="#3f7d46"/>
+        <circle cx="87.4" cy="66" r="1.8" fill="#1e2e1b"/>
+        <circle cx="86.2" cy="63.8" r="1.2" fill="#fff"/>
+        <ellipse cx="112" cy="66" rx="7" ry="8.5" fill="#fff"/>
+        <ellipse cx="112" cy="68" rx="4.4" ry="6.2" fill="#3f7d46"/>
+        <circle cx="111.4" cy="66" r="1.8" fill="#1e2e1b"/>
+        <circle cx="110.2" cy="63.8" r="1.2" fill="#fff"/>
+        <!-- brows: angled -->
+        <path d="M80 54 L96 58" stroke="#b8912f" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M120 54 L104 58" stroke="#b8912f" stroke-width="3.4" stroke-linecap="round"/>
+        <!-- nose + mouth -->
+        <path d="M97 76 L103 76 L100 80 Z" fill="#e0a87e"/>
+        <path d="M95 87 L105 87" stroke="#b97b57" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- arms: sleeve, bracer, hand -->
+        <path class="ts" d="M72 114 L58 142" stroke-width="20" stroke-linecap="round"/>
+        <path d="M58 142 L51 165" stroke="#6b4a2b" stroke-width="13.5" stroke-linecap="round"/>
+        <path d="M63 136 L54 134" stroke="#4a2f1a" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="49" cy="171" r="7" fill="#f3c9a0"/>
+        <path class="ts" d="M128 114 L142 142" stroke-width="20" stroke-linecap="round"/>
+        <path d="M142 142 L149 165" stroke="#6b4a2b" stroke-width="13.5" stroke-linecap="round"/>
+        <path d="M137 136 L146 134" stroke="#4a2f1a" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="151" cy="171" r="7" fill="#f3c9a0"/>
+        <!-- tunic (long) -->
+        <path class="tmain" d="M68 106 Q100 95 132 106 L142 208 Q100 218 58 208 Z"/>
+        <path class="tshade soft" d="M132 106 L142 208 Q122 214 112 215 L120 108 Q126 107 132 106 Z"/>
+        <path class="thilite soft" d="M68 106 L60 170 L66 206 L76 108 Z"/>
+        <path class="tshade" d="M87 103 Q100 112 113 103 L113 111 Q100 119 87 111 Z"/>
+        <rect class="slitshade" x="98" y="192" width="4" height="18" rx="2"/>
+        <!-- belt -->
+        <path d="M62 184 L138 184 L137 193 Q100 200 63 193 Z" fill="#5f4026"/>
+        <rect x="93" y="182" width="15" height="13" rx="2.5" fill="#d8b44a"/>
+        <!-- legs -->
+        <path d="M84 210 L84 234" stroke="#efe4c4" stroke-width="14" stroke-linecap="round"/>
+        <path d="M116 210 L116 234" stroke="#efe4c4" stroke-width="14" stroke-linecap="round"/>
+        <!-- tall boots -->
+        <path d="M74 228 L94 228 L96 266 Q84 272 72 266 Z" fill="#7a4e2c"/>
+        <path d="M74 228 L94 228 L94.6 236 L73.4 236 Z" fill="#93643a"/>
+        <path d="M71 264 Q84 270 96 264 L96 267 Q84 273 71 267 Z" fill="#4a2f1a"/>
+        <path d="M106 228 L126 228 L128 266 Q116 272 104 266 Z" fill="#7a4e2c"/>
+        <path d="M106 228 L126 228 L126.6 236 L105.4 236 Z" fill="#93643a"/>
+        <path d="M104 264 Q116 270 128 264 L129 267 Q116 273 104 267 Z" fill="#4a2f1a"/>
+      </svg>
+      <h3>Adult Link</h3>
+    </div>
+  </section>
+</main>
+
+<footer>Unofficial fan tool. Sprites are stylized recreations — no game assets used.</footer>
+
+<script>
+(function(){
+  'use strict';
+  var SIZE=448, HALF=SIZE/2, RAD=206, DISP=224, K=DISP/SIZE;
+
+  /* ---------- color math ---------- */
+  function hsvToRgb(h,s,v){
+    h=((h%360)+360)%360;
+    var c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c, r,g,b;
+    if(h<60){r=c;g=x;b=0}else if(h<120){r=x;g=c;b=0}
+    else if(h<180){r=0;g=c;b=x}else if(h<240){r=0;g=x;b=c}
+    else if(h<300){r=x;g=0;b=c}else{r=c;g=0;b=x}
+    return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
+  }
+  function rgbToHsv(r,g,b){
+    r/=255;g/=255;b/=255;
+    var M=Math.max(r,g,b), m=Math.min(r,g,b), d=M-m, h=0;
+    if(d){
+      if(M===r) h=60*(((g-b)/d)%6);
+      else if(M===g) h=60*((b-r)/d+2);
+      else h=60*((r-g)/d+4);
+      if(h<0) h+=360;
+    }
+    return [h, M?d/M:0, M];
+  }
+  function toHex(r,g,b){return((r<<16)|(g<<8)|b).toString(16).toLowerCase().padStart(6,'0');}
+  function parseHex(s){
+    var m=/^([0-9a-f]{6})$/i.exec(String(s).trim().replace(/^#/,''));
+    if(!m) return null;
+    var v=parseInt(m[1],16);
+    return [(v>>16)&255,(v>>8)&255,v&255];
+  }
+  function q5(c){var x=c>>3;return(x<<3)|(x>>2);}
+
+  /* ---------- elements ---------- */
+  var cvs=document.getElementById('wheel'), ctx=cvs.getContext('2d');
+  var dot=document.getElementById('dot');
+  var valInput=document.getElementById('val');
+  var hexInput=document.getElementById('hex');
+  var hexrow=document.getElementById('hexrow');
+  var chipRaw=document.getElementById('chipRaw'), chipQ=document.getElementById('chipQ');
+  var hexRawEl=document.getElementById('hexRaw'), hexQEl=document.getElementById('hexQ');
+  var presetsEl=document.getElementById('presets');
+  var state={h:95,s:.76,v:.61};
+
+  /* ---------- wheel base (hue ring + saturation radius, v=1) ---------- */
+  var base=document.createElement('canvas'); base.width=SIZE; base.height=SIZE;
+  (function(){
+    var g=base.getContext('2d'), img=g.createImageData(SIZE,SIZE), d=img.data;
+    for(var y=0;y<SIZE;y++){
+      for(var x=0;x<SIZE;x++){
+        var dx=x+.5-HALF, dy=y+.5-HALF, dist=Math.sqrt(dx*dx+dy*dy);
+        var i=(y*SIZE+x)*4, a=dist>RAD?0:Math.max(0,Math.min(255,(RAD-dist)*255/1.4));
+        if(a>0){
+          var ang=Math.atan2(dy,dx)*180/Math.PI+360; if(ang>=360)ang-=360;
+          var rgb=hsvToRgb(ang,Math.min(1,dist/RAD),1);
+          d[i]=rgb[0]; d[i+1]=rgb[1]; d[i+2]=rgb[2];
+        }
+        d[i+3]=a;
+      }
+    }
+    g.putImageData(img,0,0);
+  })();
+
+  function renderWheel(){
+    ctx.globalCompositeOperation='source-over';
+    ctx.clearRect(0,0,SIZE,SIZE);
+    ctx.drawImage(base,0,0);
+    var g=Math.round(255*state.v);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(HALF,HALF,RAD+2,0,Math.PI*2); ctx.clip();
+    ctx.globalCompositeOperation='multiply';
+    ctx.fillStyle='rgb('+g+','+g+','+g+')';
+    ctx.fillRect(0,0,SIZE,SIZE);
+    ctx.restore();
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  function moveDot(){
+    var a=state.h*Math.PI/180, r=state.s*RAD;
+    dot.style.left=(DISP/2+Math.cos(a)*r*K)+'px';
+    dot.style.top=(DISP/2+Math.sin(a)*r*K)+'px';
+  }
+
+  /* ---------- apply ---------- */
+  function apply(){
+    while(state.h>=360) state.h-=360; while(state.h<0) state.h+=360;
+    state.s=Math.max(0,Math.min(1,state.s));
+    state.v=Math.max(0,Math.min(1,state.v));
+    var rgb=hsvToRgb(state.h,state.s,state.v);
+    var r5=q5(rgb[0]), g5=q5(rgb[1]), b5=q5(rgb[2]);
+    var hexD=toHex(rgb[0],rgb[1],rgb[2]);
+    var hexG=toHex(r5,g5,b5);
+    chipRaw.style.background='#'+hexD;  chipQ.style.background='#'+hexG;
+    hexRawEl.textContent='#'+hexD;      hexQEl.textContent='#'+hexG;
+    hexRawEl.className=''; hexQEl.className='';
+    var rs=document.documentElement.style;
+    rs.setProperty('--tunic','#'+hexG);
+    window.__pendingTunic = hexG;
+    if(window.__tunicApply) window.__tunicApply(hexG);
+    var sh=[Math.round(r5*.66),Math.round(g5*.66),Math.round(b5*.66)];
+    var hi=[Math.round(r5+(255-r5)*.30), Math.round(g5+(255-g5)*.30), Math.round(b5+(255-b5)*.30)];
+    rs.setProperty('--tshade','#'+toHex(sh[0],sh[1],sh[2]));
+    rs.setProperty('--thilite','#'+toHex(hi[0],hi[1],hi[2]));
+    function mix(a,b,t){return Math.round(a*t+b*(1-t));}
+    rs.setProperty('--tsoft','#'+toHex(mix(sh[0],r5,.45),mix(sh[1],g5,.45),mix(sh[2],b5,.45)));
+    rs.setProperty('--tsoftHi','#'+toHex(mix(hi[0],r5,.45),mix(hi[1],g5,.45),mix(hi[2],b5,.45)));
+    if(document.activeElement!==hexInput) hexInput.value=hexD;
+  }
+  function refresh(){ renderWheel(); moveDot(); apply(); }
+  function setHSV(h,s,v){ state.h=h; state.s=s; state.v=v; refresh(); }
+  function setFromHex(str){
+    var rgb=parseHex(str); if(!rgb) return false;
+    var hsv=rgbToHsv(rgb[0],rgb[1],rgb[2]);
+    setHSV(hsv[0],hsv[1],hsv[2]);
+    return true;
+  }
+
+  /* ---------- wheel events ---------- */
+  var dragging=false;
+  function pick(e){
+    var rect=cvs.getBoundingClientRect();
+    var x=(e.clientX-rect.left)*(SIZE/rect.width)-HALF;
+    var y=(e.clientY-rect.top)*(SIZE/rect.height)-HALF;
+    var dist=Math.sqrt(x*x+y*y);
+    state.h=Math.atan2(y,x)*180/Math.PI+360; if(state.h>=360) state.h-=360;
+    state.s=Math.min(1,dist/RAD);
+    refresh();
+  }
+  cvs.addEventListener('pointerdown',function(e){dragging=true;cvs.setPointerCapture(e.pointerId);pick(e);});
+  cvs.addEventListener('pointermove',function(e){if(dragging)pick(e);});
+  cvs.addEventListener('pointerup',function(){dragging=false;});
+  cvs.addEventListener('pointercancel',function(){dragging=false;});
+
+  valInput.addEventListener('input',function(){state.v=valInput.value/100;refresh();});
+
+  /* ---------- hex input ---------- */
+  hexInput.addEventListener('input',function(){
+    var v=hexInput.value.trim();
+    if(/^[0-9a-f]{6}$/i.test(v)){
+      hexrow.classList.remove('err');
+      setFromHex(v);
+    }
+  });
+  hexInput.addEventListener('keydown',function(e){
+    if(e.key!=='Enter')return;
+    var v=hexInput.value.trim();
+    if(!setFromHex(v)){hexrow.classList.add('err');}
+    else{hexrow.classList.remove('err');hexInput.blur();}
+  });
+
+  /* ---------- presets ---------- */
+  var presets=[
+    {name:'Kokiri',hex:'3b9b24'},
+    {name:'Goron',hex:'b02818'},
+    {name:'Zora',hex:'2762c4'},
+    {name:'White',hex:'f2f2f2'},
+    {name:'Black',hex:'1e1e1e'},
+    {name:'Gold',hex:'e3c874'}
+  ];
+  presets.forEach(function(p){
+    var b=document.createElement('button');
+    b.className='preset'; b.type='button';
+    b.innerHTML='<span class="dot" style="background:#'+p.hex+'"></span>'+p.name;
+    b.addEventListener('click',function(){hexrow.classList.remove('err');setFromHex(p.hex);});
+    presetsEl.appendChild(b);
+  });
+
+  /* ---------- random ---------- */
+  document.getElementById('random').addEventListener('click',function(){
+    hexrow.classList.remove('err');
+    setHSV(Math.random()*360, .3+Math.random()*.7, .45+Math.random()*.55);
+  });
+
+  /* ---------- copy ---------- */
+  function copy(text,btn){
+    function done(ok){
+      var old=btn.textContent;
+      btn.textContent=ok?'Copied ✓':'Copy failed';
+      setTimeout(function(){btn.textContent=old;},1200);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){done(true);},function(){fallback();});
+    } else fallback();
+    function fallback(){
+      try{
+        var t=document.createElement('textarea');
+        t.value=text; document.body.appendChild(t); t.select();
+        var ok=document.execCommand('copy');
+        document.body.removeChild(t); done(ok);
+      }catch(err){done(false);}
+    }
+  }
+  document.getElementById('copyRaw').addEventListener('click',function(){copy(hexRawEl.textContent,this);});
+  document.getElementById('copyQ').addEventListener('click',function(){copy(hexQEl.textContent,this);});
+
+  /* ---------- init ---------- */
+  valInput.value=Math.round(state.v*100);
+  setFromHex('3b9b24');
+})();
+</script>
+<script>
+(function(){
+  var svgCard = document.querySelector('.preview');
+  var mw = document.getElementById('modelwrap');
+  var b1 = document.getElementById('modeSvg'), b2 = document.getElementById('mode3d');
+  function show(m){
+    if (m === '3d'){
+      svgCard.style.display = 'none';
+      mw.style.display = 'block';
+      b2.classList.add('on'); b1.classList.remove('on');
+    } else {
+      svgCard.style.display = '';
+      mw.style.display = 'none';
+      b1.classList.add('on'); b2.classList.remove('on');
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+  window.__tunicMode = show;
+  var q3 = new URLSearchParams(location.search).get('mode');
+  if (q3 === '3d') show('3d'); else show('svg');
+  b1.addEventListener('click', function(){ show('svg'); });
+  b2.addEventListener('click', function(){ show('3d'); });
+})();
+</script>
+<script type="module" src="app3d.js"></script>
+</body>
+</html>
