@@ -164,6 +164,7 @@ function levelBoots(root, which){
   const cfg = BOOT_FIX[which];
   if (!cfg) return;
   const ax = cfg.lat === 'x' ? 'getX' : 'getZ', st = cfg.lat === 'x' ? 'setX' : 'setZ';
+  const fx = cfg.lat === 'x' ? 'getZ' : 'getX', fs = cfg.lat === 'x' ? 'setZ' : 'setX'; // front/back axis
   const all = [];
   root.traverse(function(o){
     if (o.isMesh && !Array.isArray(o.material) && o.material &&
@@ -173,7 +174,10 @@ function levelBoots(root, which){
   const smooth = function(a, b, v){ const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (const side of [1, -1]){
     // sole plane fit y = a*L + c over the low boot vertices; centres of sole and top
-    let n = 0, sL = 0, sy = 0, sLL = 0, sLy = 0, nt = 0, sTop = 0, minY = 1e9;
+    let n = 0, sL = 0, sy = 0, sLL = 0, sLy = 0, nt = 0, minY = 1e9;
+    // extents (min/max) of the boot's top rim and of the leg just above it, on both horizontal axes
+    const topR = { l0: 1e9, l1: -1e9, f0: 1e9, f1: -1e9 }, legR = { l0: 1e9, l1: -1e9, f0: 1e9, f1: -1e9 };
+    const grow = function(r, L, F){ r.l0 = Math.min(r.l0, L); r.l1 = Math.max(r.l1, L); r.f0 = Math.min(r.f0, F); r.f1 = Math.max(r.f1, F); };
     for (const o of meshes){
       if (cfg.boot.indexOf(o.material.name) < 0) continue;
       const p = o.geometry.attributes.position;
@@ -181,17 +185,17 @@ function levelBoots(root, which){
         const L = cfg.sign * p[ax](i), y = p.getY(i);
         if (L * side <= 0) continue;
         if (y < 0.15){ n++; sL += L; sy += y; sLL += L * L; sLy += L * y; }
-        if (y > cfg.y2 - 0.12 && y <= cfg.y2){ nt++; sTop += L; }
+        if (y > cfg.y2 - 0.12 && y <= cfg.y2){ nt++; grow(topR, L, p[fx](i)); }
       }
     }
     // where the leg sits just above the boot: that is the line the shaft should stand on
-    let nl = 0, sLeg = 0;
+    let nl = 0;
     for (const o of all){
       if (cfg.also.indexOf(o.material.name) < 0) continue;
       const p = o.geometry.attributes.position;
       for (let i = 0; i < p.count; i++){
         const L = cfg.sign * p[ax](i), y = p.getY(i);
-        if (L * side > 0 && y >= cfg.y2 && y < cfg.y2 + 0.15){ nl++; sLeg += L; }
+        if (L * side > 0 && y >= cfg.y2 - 0.06 && y < cfg.y2 + 0.12){ nl++; grow(legR, L, p[fx](i)); }
       }
     }
     if (n < 3 || !nt || !nl) continue;
@@ -207,9 +211,13 @@ function levelBoots(root, which){
         if (L * side > 0 && y < 0.15) minY = Math.min(minY, (L - mL) * Math.sin(phi) + y * Math.cos(phi));
       }
     }
-    const legL = sLeg / nl;
+    const legL = (legR.l0 + legR.l1) / 2, legF = (legR.f0 + legR.f1) / 2;
     const offSole = legL - mL;            // slide the sole centre under the leg
-    const offTop = legL - sTop / nt;      // and the shaft top onto the leg
+    const offTop = legL - (topR.l0 + topR.l1) / 2;      // and the shaft top onto the leg
+    // if the boot's top opening is wider than the leg entering it, narrow the upper shaft to match (never widen)
+    const fitS = function(leg0, leg1, top0, top1){ return Math.min(1, Math.max(0.8, (leg1 - leg0) / Math.max(1e-6, top1 - top0))); };
+    const scL = fitS(legR.l0, legR.l1, topR.l0, topR.l1), scF = fitS(legR.f0, legR.f1, topR.f0, topR.f1);
+    const offF = legF - (topR.f0 + topR.f1) / 2;        // and front/back too (the sole stays put)
     for (const o of meshes){
       const p = o.geometry.attributes.position;
       for (let i = 0; i < p.count; i++){
@@ -221,12 +229,48 @@ function levelBoots(root, which){
         let nL = mL + dl * c - y * s, ny = dl * s + y * c;
         nL += offSole + (offTop - offSole) * smooth(0, cfg.y2, y); // stand the shaft up over the sole
         ny -= minY * w;                                // sole sits on the floor
-        p[st](i, cfg.sign * nL);
+        const ws = smooth(cfg.y2 - 0.25, cfg.y2, y);   // narrowing only toward the top rim
+        const nF = p[fx](i) + offF * smooth(cfg.y1, cfg.y2, y);
+        p[st](i, cfg.sign * (legL + (nL - legL) * (1 + (scL - 1) * ws)));
+        p[fs](i, legF + (nF - legF) * (1 + (scF - 1) * ws));
         p.setY(i, ny);
       }
     }
   }
-  for (const o of meshes){
+  // The boot's top rim (and the leg's bottom edge that meets it) is baked tilted, which shows
+  // as a slanted, stepped cuff. Fit a plane to the rim per boot and shear the rim level;
+  // boot and leg use the same function so they stay stitched, fading out above and below.
+  for (const side of [1, -1]){
+    const pts = [];
+    for (const o of meshes){
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const L = cfg.sign * p[ax](i), y = p.getY(i);
+        if (L * side > 0 && y > cfg.y2 - 0.1 && y <= cfg.y2) pts.push([L, p[fx](i), y]);
+      }
+    }
+    if (pts.length < 4) continue;
+    const m = [0, 1, 2].map(function(k){ return pts.reduce(function(s, q){ return s + q[k]; }, 0) / pts.length; });
+    let sll = 0, sff = 0, slf = 0, sly = 0, sfy = 0;
+    for (const q of pts){
+      const l = q[0] - m[0], f = q[1] - m[1], yy = q[2] - m[2];
+      sll += l * l; sff += f * f; slf += l * f; sly += l * yy; sfy += f * yy;
+    }
+    const det = sll * sff - slf * slf;
+    if (Math.abs(det) < 1e-9) continue;
+    const a = (sly * sff - sfy * slf) / det, b = (sfy * sll - sly * slf) / det;
+    for (const o of all){
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const L = cfg.sign * p[ax](i), y = p.getY(i);
+        if (L * side <= 0) continue;
+        const w = smooth(cfg.y2 - 0.3, cfg.y2 - 0.1, y) * (1 - smooth(cfg.y2, cfg.y2 + 0.15, y));
+        if (w <= 0) continue;
+        p.setY(i, y - w * (a * (L - m[0]) + b * (p[fx](i) - m[1])));
+      }
+    }
+  }
+  for (const o of all){
     o.geometry.attributes.position.needsUpdate = true;
     o.geometry.computeBoundingBox();
     o.geometry.computeBoundingSphere();
