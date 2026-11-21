@@ -4,11 +4,11 @@
 // with the top of the shin, mtl_06006280) is tilted ~14 degrees, and between that ring and the straight tube above
 // there is an extra, narrower ring (the pinch) plus an inner vertex. Together they make a roof-shaped peak
 // of stray triangles that sticks out over the shin and a pinched waist just above it.
-// Fix (positions + normals only; topology, UVs and colours untouched, nothing blended between pieces):
+// Fix (positions, normals and the collapsed vertices' colours only; topology and UVs untouched, nothing blended between pieces; run once on the original file):
 //   1. level the shared knee ring (all its vertices to its mean height),
 //   2. collapse every other vertex of the thigh (the pinch ring, the inner vertex) onto the nearest knee-ring vertex
 //      (their triangles become zero-area, so the thigh is one straight tube straight down to the shin),
-//   3. point the normals of the moved vertices and of the shin's top ring radially out from the leg axis.
+//   3. give collapsed vertices the colour of the knee vertex they land on, and point the normals of the moved vertices and of the shin's top ring radially out from the leg axis.
 // Works per leg (x>0 and x<0), finding the rings from the geometry.
 const fs = require('fs'), path = require('path');
 const file = path.join(__dirname, '..', 'object_link_boy.glb');
