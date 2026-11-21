@@ -91,11 +91,12 @@ window.__pendingTunic = window.__pendingTunic || null;
 
 const loader = new GLTFLoader();
 
-async function addGlb(b64, xpos){
+async function addGlb(b64, xpos, yaw){
   return new Promise(function(resolve, reject){
     loader.parse(b64ab(b64), '', function(gltf){
       prepRoot(gltf.scene);
       gltf.scene.position.x = xpos;
+      gltf.scene.rotation.y = yaw || 0; // per-model facing correction (radians)
       scene.add(gltf.scene);
       resolve(gltf.scene);
     }, function(err){
@@ -139,7 +140,7 @@ function focusModel(root){
 (async function main(){
   statusEl.textContent = 'LOADING REAL MODELS…';
   try {
-    const childRoot = await addGlb(CHILD_GLB_B64, -1.75);
+    const childRoot = await addGlb(CHILD_GLB_B64, -1.75, -Math.PI / 2) /* child GLB natively faces +X; turn it to face +Z (the camera). Adult already faces +Z. */;
     const adultRoot = await addGlb(ADULT_GLB_B64, 1.75);
     fit();
     focusModel({ child: childRoot, adult: adultRoot }[new URLSearchParams(location.search).get('focus')]);
