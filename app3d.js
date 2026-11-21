@@ -36,11 +36,11 @@ controls.autoRotateSpeed = 0.8;
 if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) controls.autoRotate = false;
 canvas.addEventListener('pointerdown', function(){ controls.autoRotate = false; });
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444477, 1.25));
-const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666699, 1.8));
+const dir = new THREE.DirectionalLight(0xffffff, 1.4);
 dir.position.set(2.5, 4.5, 4.0);
 scene.add(dir);
-const fill = new THREE.DirectionalLight(0xffffff, 0.45);
+const fill = new THREE.DirectionalLight(0xffffff, 0.6);
 fill.position.set(-3.0, 2.0, -2.5);
 scene.add(fill);
 
