@@ -100,6 +100,7 @@ async function addGlb(b64, which, xpos, yaw){
     loader.parse(b64ab(b64), '', function(gltf){
       prepRoot(gltf.scene, which);
       if (which === 'child') straightenLegs(gltf.scene);
+      levelBoots(gltf.scene, which);
       gltf.scene.position.x = xpos;
       gltf.scene.rotation.y = yaw || 0; // per-model facing correction (radians)
       scene.add(gltf.scene);
@@ -144,6 +145,92 @@ function straightenLegs(root){
     o.geometry.computeBoundingBox();
     o.geometry.computeBoundingSphere();
   });
+}
+
+// Both models bake the boots in as static meshes, so they also come in a bit
+// crooked (Young Link's soles are rolled ~20 degrees with the outer edge up and
+// the shaft leans; Adult's shaft leans outward). Per boot we (1) roll the foot about
+// the sole centre until the sole is level, tapering the roll to nothing at the top of
+// the boot so it blends into the shin, (2) lean the shaft back over the sole so it
+// stands vertical, and (3) drop the boot so the sole sits at floor level. Same weights
+// for every vertex, so nothing tears. L = left/right axis, y = up.
+const BOOT_FIX = {
+  child: { lat: 'z', sign: -1, y1: 0.2, y2: 0.66,
+           boot: ['mtl_06005F80', 'mtl_06005B80'], also: ['mtl_06005A80'] },
+  adult: { lat: 'x', sign: 1, y1: 0.3, y2: 0.96,
+           boot: ['mtl_06006480', 'mtl_06006080', 'mtl_06006280'], also: ['mtl_06005E80'] }
+};
+function levelBoots(root, which){
+  const cfg = BOOT_FIX[which];
+  if (!cfg) return;
+  const ax = cfg.lat === 'x' ? 'getX' : 'getZ', st = cfg.lat === 'x' ? 'setX' : 'setZ';
+  const all = [];
+  root.traverse(function(o){
+    if (o.isMesh && !Array.isArray(o.material) && o.material &&
+        (cfg.boot.indexOf(o.material.name) >= 0 || cfg.also.indexOf(o.material.name) >= 0)) all.push(o);
+  });
+  const meshes = all.filter(function(o){ return cfg.boot.indexOf(o.material.name) >= 0; });
+  const smooth = function(a, b, v){ const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (const side of [1, -1]){
+    // sole plane fit y = a*L + c over the low boot vertices; centres of sole and top
+    let n = 0, sL = 0, sy = 0, sLL = 0, sLy = 0, nt = 0, sTop = 0, minY = 1e9;
+    for (const o of meshes){
+      if (cfg.boot.indexOf(o.material.name) < 0) continue;
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const L = cfg.sign * p[ax](i), y = p.getY(i);
+        if (L * side <= 0) continue;
+        if (y < 0.15){ n++; sL += L; sy += y; sLL += L * L; sLy += L * y; }
+        if (y > cfg.y2 - 0.12 && y <= cfg.y2){ nt++; sTop += L; }
+      }
+    }
+    // where the leg sits just above the boot: that is the line the shaft should stand on
+    let nl = 0, sLeg = 0;
+    for (const o of all){
+      if (cfg.also.indexOf(o.material.name) < 0) continue;
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const L = cfg.sign * p[ax](i), y = p.getY(i);
+        if (L * side > 0 && y >= cfg.y2 && y < cfg.y2 + 0.15){ nl++; sLeg += L; }
+      }
+    }
+    if (n < 3 || !nt || !nl) continue;
+    const mL = sL / n, den = sLL - n * mL * mL;
+    const slope = den > 1e-9 ? (sLy - n * mL * (sy / n)) / den : 0;
+    const phi = -Math.atan(slope);
+    // lowest point of the sole once rolled, so we can set it on the floor
+    minY = 1e9;
+    for (const o of meshes){
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const L = cfg.sign * p[ax](i), y = p.getY(i);
+        if (L * side > 0 && y < 0.15) minY = Math.min(minY, (L - mL) * Math.sin(phi) + y * Math.cos(phi));
+      }
+    }
+    const legL = sLeg / nl;
+    const offSole = legL - mL;            // slide the sole centre under the leg
+    const offTop = legL - sTop / nt;      // and the shaft top onto the leg
+    for (const o of meshes){
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const L = cfg.sign * p[ax](i), y = p.getY(i);
+        if (L * side <= 0 || y >= cfg.y2) continue;
+        const w = 1 - smooth(cfg.y1, cfg.y2, y);       // 1 on the foot, 0 at the top of the boot
+        const a = phi * w, c = Math.cos(a), s = Math.sin(a);
+        const dl = L - mL;
+        let nL = mL + dl * c - y * s, ny = dl * s + y * c;
+        nL += offSole + (offTop - offSole) * smooth(0, cfg.y2, y); // stand the shaft up over the sole
+        ny -= minY * w;                                // sole sits on the floor
+        p[st](i, cfg.sign * nL);
+        p.setY(i, ny);
+      }
+    }
+  }
+  for (const o of meshes){
+    o.geometry.attributes.position.needsUpdate = true;
+    o.geometry.computeBoundingBox();
+    o.geometry.computeBoundingSphere();
+  }
 }
 
 function fit(){
