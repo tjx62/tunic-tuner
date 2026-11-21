@@ -119,12 +119,30 @@ function tick(){
   renderer.render(scene, camera);
 }
 
+// Center the orbit target on a model's bounding box and back the camera off
+// along the default view direction until the whole model fits.
+function focusModel(root){
+  if (!root) return;
+  const box = new THREE.Box3().setFromObject(root);
+  if (box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const dist = Math.max(size.y / 2 / t, size.x / 2 / (t * camera.aspect)) * 1.3 + size.z / 2;
+  const dirv = new THREE.Vector3(1.1, 0.8, 5.6).normalize();
+  controls.target.copy(center);
+  camera.position.copy(center).addScaledVector(dirv, dist);
+  controls.minDistance = Math.min(controls.minDistance, dist * 0.4);
+  controls.update();
+}
+
 (async function main(){
   statusEl.textContent = 'LOADING REAL MODELS…';
   try {
-    await addGlb(CHILD_GLB_B64, -1.75);
-    await addGlb(ADULT_GLB_B64, 1.75);
+    const childRoot = await addGlb(CHILD_GLB_B64, -1.75);
+    const adultRoot = await addGlb(ADULT_GLB_B64, 1.75);
     fit();
+    focusModel({ child: childRoot, adult: adultRoot }[new URLSearchParams(location.search).get('focus')]);
     applyTunic(window.__pendingTunic || (new URLSearchParams(location.search).get('hex') || DEFAULT_HEX));
     window.__tunic3dReady = true;
     statusEl.textContent = 'real OoT models loaded — drag to orbit';

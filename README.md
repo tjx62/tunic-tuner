@@ -21,4 +21,4 @@ An HTTP server is required because the app loads ES modules (three.js) for the r
 - `object_link_child.glb` / `object_link_boy.glb` — baked static meshes (mirrored inside app3d.js as base64)
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 
-URL params: `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` to center a model.
+URL params: `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` (with `mode=3d`) to center and frame that model; the other stays in the scene off to the side. Missing or unknown values keep the default view.
