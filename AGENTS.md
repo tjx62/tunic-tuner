@@ -1,0 +1,15 @@
+# AGENTS.md
+
+## Branching flow (required)
+- `main` changes only through a pull request the person reviews and merges. Never push to `main`, never merge into it, never target it with a task.
+- Each worktree/space has its own branch off `main`, named after the worktree (worktree `tunic-picker-feature-new-3d-models` -> branch `feature/new-3d-models`). If it doesn't exist yet, create it from `origin/main` and push it.
+- Every task branches off the space's branch and merges back into it automatically once checks pass.
+- Assistants: pass `--base <space branch>` on every `herdr-task add`. Don't rely on the default Base branch: in a worktree space it can resolve to `main`. Check that `herdr-task show <id>` shows that base before the task starts.
+- When a feature or fix is fully done, the space's Assistant opens exactly one pull request from the space branch to `main` for the person to review: `gh pr create -B main -H <space branch> --fill`. Never merge or approve it. Later task merges into the space branch update that same PR.
+- Keep the space branch current by merging `origin/main` into it. No force-push, and no rebase of a pushed space branch.
+
+## Project notes
+- Run the app: `python -m http.server 8813` from the repo root (or `Start.bat` on Windows), then open `http://localhost:8813/index.html?mode=3d`. Add `&focus=child` or `&focus=adult` to frame one model. A server is required (ES modules).
+- The models are embedded twice and must stay in sync: the files `object_link_*.glb` and the `CHILD_GLB_B64` / `ADULT_GLB_B64` constants in `app3d.js`. Change both together.
+- `TUNIC_MATS` in `app3d.js` lists exactly which materials the picker tints (tunic + hat only). Hair, collar, belt, boots and skin keep their colors; don't add them.
+- Save screenshots in your worktree (untracked) or your scratchpad, nowhere else. Don't commit them.
