@@ -6,6 +6,8 @@ Pick a color, get the hex code, and watch it hit Young Link & Adult Link — Oca
 - Double-click `Start.bat` (starts a local static server and opens the app), **or**
 - `python -m http.server 8813 --directory C:/path/to/tunic-picker` then open `http://localhost:8813/index.html`
 
+- **Docker:** `docker compose up -d` (stop with `docker compose down`), or `docker build -t tunic-picker . && docker run -d -p 8812:80 tunic-picker`, then open `http://localhost:8812/index.html`. To move it: `docker save tunic-picker | gzip > tunic-picker.tar.gz` on one machine and `docker load < tunic-picker.tar.gz` on another, or push the image to a registry.
+
 An HTTP server is required because the app loads ES modules (three.js) for the real-model viewer.
 
 ## Features
@@ -13,12 +15,22 @@ An HTTP server is required because the app loads ES modules (three.js) for the r
 - Live preview on **Young Link** and **Adult Link** — the real N64 models (`object_link_child` / `object_link_boy`), rebaked as static GLBs with their original N64 textures embedded, and mirrored as base64
 - Tunic recoloring: explicit per-model `TUNIC_MATS` lists in `app3d.js` pick the tunic and hat materials (shoulders, chest, hat, skirt), which are tinted directly; everything else keeps its original texture colors
 - R8G8B8 → R5G5B5 quantization chips: shows the donated hex and the true in-game color OoT can display (16-bit palettes snap 8-bit codes)
-- "Stylized preview" vector mode as a fallback view
 
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
 - `object_link_child.glb` / `object_link_boy.glb` — baked static meshes with original textures embedded (mirrored inside app3d.js as base64)
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
+- `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
+- `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers
 
 URL params: `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` (with `mode=3d`) to center and frame that model; the other stays in the scene off to the side. Missing or unknown values keep the default view.
+
+## Contributing
+
+See [AGENTS.md](AGENTS.md) for the full branching flow. In short:
+
+- `main` changes only through a reviewed pull request.
+- Each worktree works on its own branch off `main`.
+- Task branches merge into their worktree branch.
+- When a feature is done, open one PR from the worktree branch to `main`.
