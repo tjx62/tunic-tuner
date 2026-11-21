@@ -13,7 +13,6 @@ An HTTP server is required because the app loads ES modules (three.js) for the r
 - Live preview on **Young Link** and **Adult Link** — the real N64 models (`object_link_child` / `object_link_boy`), rebaked as static GLBs with their original N64 textures embedded, and mirrored as base64
 - Tunic recoloring: explicit per-model `TUNIC_MATS` lists in `app3d.js` pick the tunic and hat materials (shoulders, chest, hat, skirt), which are tinted directly; everything else keeps its original texture colors
 - R8G8B8 → R5G5B5 quantization chips: shows the donated hex and the true in-game color OoT can display (16-bit palettes snap 8-bit codes)
-- "Stylized preview" vector mode as a fallback view
 
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
