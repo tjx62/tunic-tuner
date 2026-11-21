@@ -99,6 +99,7 @@ async function addGlb(b64, which, xpos, yaw){
   return new Promise(function(resolve, reject){
     loader.parse(b64ab(b64), '', function(gltf){
       prepRoot(gltf.scene, which);
+      if (which === 'child') straightenLegs(gltf.scene);
       gltf.scene.position.x = xpos;
       gltf.scene.rotation.y = yaw || 0; // per-model facing correction (radians)
       scene.add(gltf.scene);
@@ -106,6 +107,42 @@ async function addGlb(b64, which, xpos, yaw){
     }, function(err){
       reject(err);
     });
+  });
+}
+
+// Young Link's mesh is baked with the legs splayed out (it's a static OoT pose),
+// so straighten it at load: slide each leg's vertices sideways as a smooth
+// function of height. Same function for thigh, shin and boot, so nothing tears.
+// Mesh-local axes: x forward, y up, z left/right; hips sit near y=1.38.
+const LEG_FIX = { // material name -> share of the correction applied
+  mtl_06005000_ZZENV_NOCULL: 1, mtl_06005B80: 1, mtl_06005F80: 1, mtl_06005A80: 0.6
+};
+const LEG_HIP_Y = 1.38, LEG_HIP_Z = 0.17, LEG_FOOT_Z = 0.26;
+const LEG_CENTER = [[LEG_HIP_Y, 0.17], [0.66, 0.40], [0.25, 0.50], [0, 0.52]]; // [y, |z|] of the splayed leg
+function legCenterZ(y){
+  for (let i = 0; i < LEG_CENTER.length - 1; i++){
+    const a = LEG_CENTER[i], b = LEG_CENTER[i + 1];
+    if (y <= a[0] && y >= b[0]) return a[1] + (b[1] - a[1]) * (a[0] - y) / (a[0] - b[0]);
+  }
+  return y < 0 ? LEG_CENTER[3][1] : LEG_HIP_Z;
+}
+function straightenLegs(root){
+  root.traverse(function(o){
+    if (!o.isMesh || Array.isArray(o.material) || !o.material) return;
+    const k = LEG_FIX[o.material.name];
+    if (!k) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++){
+      const y = p.getY(i), z = p.getZ(i);
+      if (y >= LEG_HIP_Y) continue;
+      if (k < 1 && Math.abs(z) > 0.6) continue; // leave anything wide (sleeves) alone
+      const t = (LEG_HIP_Y - y) / LEG_HIP_Y;
+      const shift = legCenterZ(y) - (LEG_HIP_Z + (LEG_FOOT_Z - LEG_HIP_Z) * t);
+      p.setZ(i, z - Math.sign(z) * shift * k);
+    }
+    p.needsUpdate = true;
+    o.geometry.computeBoundingBox();
+    o.geometry.computeBoundingSphere();
   });
 }
 
