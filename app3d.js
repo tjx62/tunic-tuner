@@ -115,7 +115,7 @@ async function addGlb(b64, which, xpos, yaw){
 // abducted about 15-17 degrees (so the soles are rolled with the outer edge up). Per leg, the
 // skin shin, boot shaft and foot are three separate welded islands that share their joint rings,
 // so we put the whole lower leg back upright with ONE rigid rotation about the hip (the top ring
-// of the shin): the angle is whatever levels the sole. Nothing is blended or sheared, so no
+// of the shin): the rotation is whatever takes the sole's mean normal to straight down. Nothing is blended or sheared, so no
 // triangle changes shape and no seam opens. The leg is then dropped rigidly so the sole is on y=0.
 // Adult's legs are already upright in the file (sole within ~0.2 degrees), so he is left alone.
 // Mesh-local axes (child): x forward, y up, z left/right.
@@ -162,40 +162,42 @@ function repostLegs(root){
     const skin = leg.find(function(q){ return q.name === LEG_MATS[0]; });
     const foot = leg.find(function(q){ return q.name === LEG_MATS[2]; });
     if (!skin || !foot) continue;
-    // sole plane: least-squares line y = s*z through the lowest vertices of the foot
-    const fp = foot.geom.attributes.position;
-    let low = 1e9;
-    for (const i of foot.verts) low = Math.min(low, fp.getY(i));
-    let n = 0, sz = 0, sy = 0, szz = 0, szy = 0;
-    for (const i of foot.verts){
-      const y = fp.getY(i), z = fp.getZ(i);
-      if (y > low + 0.17) continue;
-      n++; sz += z; sy += y; szz += z * z; szy += z * y;
+    // sole: area-weighted mean normal of the foot's bottom-facing triangles; one rigid rotation
+    // (about the hip) takes it to straight down, which levels the sole and uprights the leg
+    const fp = foot.geom.attributes.position, fi = foot.geom.index;
+    const inFoot = new Set(foot.verts);
+    const nTri = fi ? fi.count : fp.count;
+    const sn = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), t = new THREE.Vector3();
+    const vtx = function(k){ return fi ? fi.getX(k) : k; };
+    for (let k = 0; k + 2 < nTri; k += 3){
+      const ia = vtx(k), ib = vtx(k + 1), ic = vtx(k + 2);
+      if (!inFoot.has(ia)) continue;
+      e1.set(fp.getX(ib) - fp.getX(ia), fp.getY(ib) - fp.getY(ia), fp.getZ(ib) - fp.getZ(ia));
+      e2.set(fp.getX(ic) - fp.getX(ia), fp.getY(ic) - fp.getY(ia), fp.getZ(ic) - fp.getZ(ia));
+      t.crossVectors(e1, e2); // length = 2 * area
+      if (t.y < -0.9 * t.length()) sn.add(t);
     }
-    const den = szz - sz * sz / n;
-    if (n < 3 || den < 1e-9) continue;
-    const phi = -Math.atan((szy - sz * sy / n) / den); // rotation about x that levels the sole
+    if (sn.lengthSq() < 1e-9) continue;
+    const rot = new THREE.Quaternion().setFromUnitVectors(sn.normalize(), new THREE.Vector3(0, -1, 0));
     // hip pivot: centre of the shin's top ring
     const sp = skin.geom.attributes.position;
     let top = -1e9;
     for (const i of skin.verts) top = Math.max(top, sp.getY(i));
-    let py = 0, pz = 0, pn = 0;
-    for (const i of skin.verts){ if (sp.getY(i) > top - 0.12){ py += sp.getY(i); pz += sp.getZ(i); pn++; } }
-    py /= pn; pz /= pn;
-    const c = Math.cos(phi), s = Math.sin(phi);
+    const pivot = new THREE.Vector3();
+    let pn = 0;
+    for (const i of skin.verts){ if (sp.getY(i) > top - 0.12){ pivot.add(new THREE.Vector3(sp.getX(i), sp.getY(i), sp.getZ(i))); pn++; } }
+    pivot.divideScalar(pn);
+    const v = new THREE.Vector3();
     // lowest point of the foot after rotating, so the leg can be dropped onto y=0
     let minY = 1e9;
-    for (const i of foot.verts) minY = Math.min(minY, (fp.getZ(i) - pz) * s + (fp.getY(i) - py) * c + py);
-    const done = new Set();
+    for (const i of foot.verts) minY = Math.min(minY, v.set(fp.getX(i), fp.getY(i), fp.getZ(i)).sub(pivot).applyQuaternion(rot).y + pivot.y);
     for (const q of leg){
       const p = q.geom.attributes.position, nr = q.geom.attributes.normal;
       for (const i of q.verts){
-        const dz = p.getZ(i) - pz, dy = p.getY(i) - py;
-        p.setY(i, dz * s + dy * c + py - minY);
-        p.setZ(i, dz * c - dy * s + pz);
-        if (nr){ const nz = nr.getZ(i), ny = nr.getY(i); nr.setY(i, nz * s + ny * c); nr.setZ(i, nz * c - ny * s); }
+        v.set(p.getX(i), p.getY(i), p.getZ(i)).sub(pivot).applyQuaternion(rot).add(pivot);
+        p.setXYZ(i, v.x, v.y - minY, v.z);
+        if (nr){ v.set(nr.getX(i), nr.getY(i), nr.getZ(i)).applyQuaternion(rot); nr.setXYZ(i, v.x, v.y, v.z); }
       }
-      done.add(q.geom);
     }
   }
   const seen = new Set();
