@@ -1,0 +1,11 @@
+# Normalize text files to LF in the repo; let checkouts use native endings
+* text=auto
+
+# Windows batch files must keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.glb binary
+*.png binary
+*.jpg binary
