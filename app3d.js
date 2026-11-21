@@ -115,6 +115,7 @@ function fit(){
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (framed && !userMoved) focusModel(framed);
 }
 window.addEventListener('resize', fit);
 
@@ -126,18 +127,26 @@ function tick(){
 
 // Center the orbit target on a model's bounding box and back the camera off
 // along the default view direction until the whole model fits.
-function focusModel(root){
-  if (!root) return;
-  const box = new THREE.Box3().setFromObject(root);
+let framed = null;      // what the camera auto-frames: array of roots
+let userMoved = false;  // once the person orbits/zooms, stop re-framing on resize
+canvas.addEventListener('pointerdown', function(){ userMoved = true; });
+canvas.addEventListener('wheel', function(){ userMoved = true; }, { passive: true });
+
+function focusModel(roots){
+  if (!roots || !roots.length) return;
+  const box = new THREE.Box3();
+  for (const r of roots) if (r) box.expandByObject(r);
   if (box.isEmpty()) return;
+  framed = roots;
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max(size.y / 2 / t, size.x / 2 / (t * camera.aspect)) * 1.3 + size.z / 2;
+  const dist = Math.max(size.y / 2 / t, size.x / 2 / (t * camera.aspect)) * 1.04 + size.z / 2;
   const dirv = new THREE.Vector3(1.1, 0.8, 5.6).normalize();
+  // aim slightly low so feet sit near the bottom with a little breathing room
   controls.target.copy(center);
   camera.position.copy(center).addScaledVector(dirv, dist);
-  controls.minDistance = Math.min(controls.minDistance, dist * 0.4);
+  controls.minDistance = Math.min(3.2, dist * 0.4);
   controls.update();
 }
 
@@ -146,8 +155,9 @@ function focusModel(root){
   try {
     const childRoot = await addGlb(CHILD_GLB_B64, 'child', -1.75, -Math.PI / 2) /* child GLB natively faces +X; turn it to face +Z (the camera). Adult already faces +Z. */;
     const adultRoot = await addGlb(ADULT_GLB_B64, 'adult', 1.75);
+    const f = new URLSearchParams(location.search).get('focus');
+    framed = f === 'child' ? [childRoot] : f === 'adult' ? [adultRoot] : [childRoot, adultRoot];
     fit();
-    focusModel({ child: childRoot, adult: adultRoot }[new URLSearchParams(location.search).get('focus')]);
     applyTunic(window.__pendingTunic || (new URLSearchParams(location.search).get('hex') || DEFAULT_HEX));
     window.__tunic3dReady = true;
     statusEl.textContent = 'real OoT models loaded — drag to orbit';
