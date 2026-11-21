@@ -22,3 +22,12 @@ An HTTP server is required because the app loads ES modules (three.js) for the r
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 
 URL params: `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` (with `mode=3d`) to center and frame that model; the other stays in the scene off to the side. Missing or unknown values keep the default view.
+
+## Contributing
+
+See [AGENTS.md](AGENTS.md) for the full branching flow. In short:
+
+- `main` changes only through a reviewed pull request.
+- Each worktree works on its own branch off `main`.
+- Task branches merge into their worktree branch.
+- When a feature is done, open one PR from the worktree branch to `main`.
