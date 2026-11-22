@@ -14,35 +14,87 @@ const TUNIC_MATS = {
 };
 const DEFAULT_HEX = '399c21';
 
-const canvas = document.getElementById('gl');
 const wrap = document.getElementById('modelwrap');
 const statusEl = document.getElementById('mstatus');
+const syncBox = document.getElementById('syncrot');
+const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+// One viewport per model: own canvas, renderer, scene, camera and OrbitControls.
+function makeView(name){
+  const el = document.getElementById('view-' + name);
+  const canvas = el.querySelector('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+  camera.position.set(1.1, 2.4, 6.8);
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 1.65, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 1;
+  controls.maxDistance = 24;
+  controls.autoRotate = !reduceMotion;
+  controls.autoRotateSpeed = 0.8;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x666699, 1.8));
+  const dir = new THREE.DirectionalLight(0xffffff, 1.4);
+  dir.position.set(2.5, 4.5, 4.0);
+  scene.add(dir);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.6);
+  fill.position.set(-3.0, 2.0, -2.5);
+  scene.add(fill);
+  return { name: name, el: el, canvas: canvas, renderer: renderer, scene: scene, camera: camera,
+           controls: controls, root: null, baseDist: 6, userMoved: false };
+}
+const views = { child: makeView('child'), adult: makeView('adult') };
+const viewList = [views.child, views.adult];
+let activeView = views.child; // the view the person last moved; the other follows it when synced
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-camera.position.set(1.1, 2.4, 6.8); // pulled back: adult is ~3.55 tall
+function stopAutoRotate(){ viewList.forEach(function(v){ v.controls.autoRotate = false; }); }
 
-const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 1.65, 0);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.minDistance = 3.2;
-controls.maxDistance = 24;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 0.8;
-if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) controls.autoRotate = false;
-canvas.addEventListener('pointerdown', function(){ controls.autoRotate = false; });
+// Mirror the source view's orbit onto the other: same direction (azimuth/polar) and the same
+// zoom *relative to each view's own framing distance*, so both models stay visually matched.
+const _pan = new THREE.Vector3(), _off = new THREE.Vector3(), _sph = new THREE.Spherical();
+function mirror(src, dst){
+  if (!src.baseDist || !dst.baseDist) return;
+  _off.copy(src.camera.position).sub(src.controls.target);
+  _sph.setFromVector3(_off);
+  const zoom = _sph.radius / src.baseDist;
+  _sph.radius = zoom * dst.baseDist;
+  _off.setFromSpherical(_sph);
+  // pan: carry the target's displacement from the framed center, scaled like zoom
+  if (src.center && dst.center){
+    _pan.copy(src.controls.target).sub(src.center).multiplyScalar(dst.baseDist / src.baseDist);
+    dst.controls.target.copy(dst.center).add(_pan);
+  }
+  dst.camera.position.copy(dst.controls.target).add(_off);
+  dst.camera.lookAt(dst.controls.target);
+}
+function otherOf(v){ return v === views.child ? views.adult : views.child; }
+function syncOn(){ return !syncBox || syncBox.checked; }
+function applyAutoRotateMode(){
+  // while synced only the active view self-rotates (the other mirrors it)
+  viewList.forEach(function(v){
+    if (v.userMoved || reduceMotion) { v.controls.autoRotate = false; return; }
+    v.controls.autoRotate = !syncOn() || v === activeView;
+  });
+}
+viewList.forEach(function(v){
+  const markActive = function(){
+    activeView = v; v.userMoved = true; stopAutoRotate();
+    viewList.forEach(function(x){ x.userMoved = true; });
+  };
+  v.canvas.addEventListener('pointerdown', markActive);
+  v.canvas.addEventListener('wheel', markActive, { passive: true });
+  v.controls.addEventListener('change', function(){
+    if (v === activeView && syncOn()) mirror(v, otherOf(v));
+  });
+});
+if (syncBox) syncBox.addEventListener('change', function(){
+  if (syncOn()) mirror(activeView, otherOf(activeView)); // turning back on re-syncs to the last-moved view
+  applyAutoRotateMode();
+});
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x666699, 1.8));
-const dir = new THREE.DirectionalLight(0xffffff, 1.4);
-dir.position.set(2.5, 4.5, 4.0);
-scene.add(dir);
-const fill = new THREE.DirectionalLight(0xffffff, 0.6);
-fill.position.set(-3.0, 2.0, -2.5);
-scene.add(fill);
 
 function b64ab(s){
   const bin = atob(s);
@@ -91,19 +143,19 @@ function applyTunic(hex){
 }
 
 window.__tunicApply = applyTunic;
-window.__view = { camera: camera, controls: controls, scene: scene }; // debug/screenshot hook
+window.__view = { child: views.child, adult: views.adult, views: views, mirror: mirror, camera: views.child.camera, controls: views.child.controls, scene: views.child.scene }; // debug/screenshot hook
 window.__pendingTunic = window.__pendingTunic || null;
 
 const loader = new GLTFLoader();
 
-async function addGlb(b64, which, xpos, yaw){
+async function addGlb(b64, which, yaw){
   return new Promise(function(resolve, reject){
     loader.parse(b64ab(b64), '', function(gltf){
       prepRoot(gltf.scene, which);
       if (which === 'child') repostLegs(gltf.scene);
-      gltf.scene.position.x = xpos;
       gltf.scene.rotation.y = yaw || 0; // per-model facing correction (radians)
-      scene.add(gltf.scene);
+      views[which].scene.add(gltf.scene);
+      views[which].root = gltf.scene;
       resolve(gltf.scene);
     }, function(err){
       reject(err);
@@ -209,58 +261,63 @@ function repostLegs(root){
   }
 }
 
-function fit(){
-  const w = Math.max(10, wrap.clientWidth || 640);
-  const h = Math.max(10, wrap.clientHeight || 480);
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  if (framed && !userMoved) focusModel(framed);
+function fitView(v){
+  const w = Math.max(10, v.el.clientWidth || 320);
+  const h = Math.max(10, v.el.clientHeight || 320);
+  v.renderer.setSize(w, h, false);
+  v.camera.aspect = w / h;
+  v.camera.updateProjectionMatrix();
+  if (v.root && !v.userMoved) focusModel(v);
 }
+function fit(){ viewList.forEach(fitView); }
 window.addEventListener('resize', fit);
 
 function tick(){
   requestAnimationFrame(tick);
-  controls.update();
-  renderer.render(scene, camera);
+  viewList.forEach(function(v){
+    if (v.el.hidden) return;
+    v.controls.update();
+    v.renderer.render(v.scene, v.camera);
+  });
 }
 
-// Center the orbit target on a model's bounding box and back the camera off
-// along the default view direction until the whole model fits.
-let framed = null;      // what the camera auto-frames: array of roots
-let userMoved = false;  // once the person orbits/zooms, stop re-framing on resize
-canvas.addEventListener('pointerdown', function(){ userMoved = true; });
-canvas.addEventListener('wheel', function(){ userMoved = true; }, { passive: true });
-
-function focusModel(roots){
-  if (!roots || !roots.length) return;
-  const box = new THREE.Box3();
-  for (const r of roots) if (r) box.expandByObject(r);
+// Center the orbit target on the view's model and back the camera off along the default
+// view direction until the whole model fits. baseDist is the zoom reference for syncing.
+function focusModel(v){
+  if (!v.root) return;
+  const box = new THREE.Box3().expandByObject(v.root);
   if (box.isEmpty()) return;
-  framed = roots;
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max(size.y / 2 / t, size.x / 2 / (t * camera.aspect)) * 1.04 + size.z / 2;
+  const t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov / 2));
+  const dist = Math.max(size.y / 2 / t, size.x / 2 / (t * v.camera.aspect)) * 1.04 + size.z / 2;
   const dirv = new THREE.Vector3(1.1, 0.8, 5.6).normalize();
-  // aim slightly low so feet sit near the bottom with a little breathing room
-  controls.target.copy(center);
-  camera.position.copy(center).addScaledVector(dirv, dist);
-  controls.minDistance = Math.min(3.2, dist * 0.4);
-  controls.update();
+  v.controls.target.copy(center);
+  v.camera.position.copy(center).addScaledVector(dirv, dist);
+  v.baseDist = dist;
+  v.center = center.clone();
+  v.controls.minDistance = dist * 0.4;
+  v.controls.update();
 }
 
 (async function main(){
   statusEl.textContent = 'LOADING REAL MODELS…';
   try {
-    const childRoot = await addGlb(CHILD_GLB_B64, 'child', -1.75, -Math.PI / 2) /* child GLB natively faces +X; turn it to face +Z (the camera). Adult already faces +Z. */;
-    const adultRoot = await addGlb(ADULT_GLB_B64, 'adult', 1.75);
+    await addGlb(CHILD_GLB_B64, 'child', -Math.PI / 2) /* child GLB natively faces +X; turn it to face +Z (the camera). Adult already faces +Z. */;
+    await addGlb(ADULT_GLB_B64, 'adult');
     const f = new URLSearchParams(location.search).get('focus');
-    framed = f === 'child' ? [childRoot] : f === 'adult' ? [adultRoot] : [childRoot, adultRoot];
+    if (f === 'child' || f === 'adult'){
+      // show just that model's view
+      const other = views[f === 'child' ? 'adult' : 'child'];
+      other.el.hidden = true;
+      wrap.classList.add('single');
+      const row = document.getElementById('syncrow'); if (row) row.hidden = true;
+    }
     fit();
+    applyAutoRotateMode();
     applyTunic(window.__pendingTunic || (new URLSearchParams(location.search).get('hex') || DEFAULT_HEX));
     window.__tunic3dReady = true;
-    statusEl.textContent = 'real OoT models loaded — drag to orbit';
+    statusEl.textContent = 'real OoT models loaded — drag either view to orbit';
     tick();
   } catch (e) {
     statusEl.textContent = 'LOAD FAILED: ' + (e && (e.message || e));

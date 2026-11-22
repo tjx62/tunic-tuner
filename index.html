@@ -42,16 +42,25 @@
   .modebtn.on{background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600}
   .modebtn.on:hover{filter:brightness(1.08);color:#1b1508}
   #modelwrap{
-    position:relative;flex:1;min-height:520px;border-radius:12px;overflow:hidden;
+    position:relative;flex:1;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;
     border:1px solid var(--line);
     background:radial-gradient(520px 420px at 50% 40%, #7d8f6a 0%, #4a5a3c 60%, #36432b 100%);
   }
+  .syncrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
+  .syncrow input{width:20px;height:20px;accent-color:var(--gold);margin:0}
+  .syncrow span{color:var(--muted);font-size:12.5px}
+  .views{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:520px}
+  .views .view{position:relative;min-width:0;min-height:0}
+  .views .view+.view{border-left:1px solid rgba(0,0,0,.25)}
+  .views .view[hidden]{display:none}
+  #modelwrap.single .views{grid-template-columns:1fr}
+  .vlabel{position:absolute;top:8px;left:0;right:0;text-align:center;pointer-events:none;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#f3ecd2;text-shadow:0 1px 2px rgba(0,0,0,.7)}
   #modelwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
   #mstatus{
     position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none;
     font-size:11px;letter-spacing:.08em;color:#f3ecd2;text-shadow:0 1px 2px rgba(0,0,0,.7);text-transform:none;
   }
-  @media (max-width:860px){#modelwrap{min-height:360px}}
+  @media (max-width:860px){.views{grid-template-columns:1fr;grid-template-rows:1fr 1fr;min-height:640px}.views .view+.view{border-left:0;border-top:1px solid rgba(0,0,0,.25)}}
   @media (max-width:860px){main{grid-template-columns:1fr}}
   .panel{
     background:linear-gradient(180deg,var(--card) 0%,var(--card2) 100%);
@@ -172,8 +181,12 @@
   <div id="modeswitch">
     <button id="mode3d" class="modebtn on" title="Real N64 models recolored live">Real model</button>
   </div>
+  <label id="syncrow" class="syncrow"><input type="checkbox" id="syncrot" checked> <b>Rotate together</b> <span>— drag or zoom one view and the other follows</span></label>
   <div id="modelwrap">
-    <canvas id="gl"></canvas>
+    <div class="views">
+      <div class="view" id="view-child"><canvas aria-label="Young Link 3D view"></canvas><span class="vlabel">Young Link</span></div>
+      <div class="view" id="view-adult"><canvas aria-label="Adult Link 3D view"></canvas><span class="vlabel">Adult Link</span></div>
+    </div>
     <div id="mstatus">LOADING REAL MODELS…</div>
   </div>
 
