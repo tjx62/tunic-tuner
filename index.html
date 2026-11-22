@@ -154,9 +154,8 @@
     <p class="hexnote">Type a 6-digit donation hex — what chat sent the streamer.</p>
 
     <div class="btnrow">
-      <button class="act gold" id="random">Random donation</button>
-      <button class="act" id="copyRaw">Copy donated hex</button>
-      <button class="act" id="copyQ">Copy in-game hex</button>
+      <button class="act gold" id="random">Random Color</button>
+      <button class="act" id="copyRaw">Copy Hex</button>
     </div>
 
     <div class="qlist">
@@ -368,7 +367,6 @@
     }
   }
   document.getElementById('copyRaw').addEventListener('click',function(){copy(hexRawEl.textContent,this);});
-  document.getElementById('copyQ').addEventListener('click',function(){copy(hexQEl.textContent,this);});
 
   /* ---------- init ---------- */
   valInput.value=Math.round(state.v*100);
