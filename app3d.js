@@ -54,7 +54,7 @@ function stopAutoRotate(){ viewList.forEach(function(v){ v.controls.autoRotate =
 
 // Mirror the source view's orbit onto the other: same direction (azimuth/polar) and the same
 // zoom *relative to each view's own framing distance*, so both models stay visually matched.
-const _off = new THREE.Vector3(), _sph = new THREE.Spherical();
+const _pan = new THREE.Vector3(), _off = new THREE.Vector3(), _sph = new THREE.Spherical();
 function mirror(src, dst){
   if (!src.baseDist || !dst.baseDist) return;
   _off.copy(src.camera.position).sub(src.controls.target);
@@ -62,6 +62,11 @@ function mirror(src, dst){
   const zoom = _sph.radius / src.baseDist;
   _sph.radius = zoom * dst.baseDist;
   _off.setFromSpherical(_sph);
+  // pan: carry the target's displacement from the framed center, scaled like zoom
+  if (src.center && dst.center){
+    _pan.copy(src.controls.target).sub(src.center).multiplyScalar(dst.baseDist / src.baseDist);
+    dst.controls.target.copy(dst.center).add(_pan);
+  }
   dst.camera.position.copy(dst.controls.target).add(_off);
   dst.camera.lookAt(dst.controls.target);
 }
@@ -290,6 +295,7 @@ function focusModel(v){
   v.controls.target.copy(center);
   v.camera.position.copy(center).addScaledVector(dirv, dist);
   v.baseDist = dist;
+  v.center = center.clone();
   v.controls.minDistance = dist * 0.4;
   v.controls.update();
 }
