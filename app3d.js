@@ -15,7 +15,7 @@ const TUNIC_MATS = {
   adult: ['mtl_04001C40_ZZENV', 'mtl_04001D40_ZZENV', 'mtl_04001F40_ZZENV', 'mtl_06005280_ZZENV_NOCULL']  // shoulders, chest, hat piece, hat + skirt
 };
 
-// OoT3D (3DS) models, TP-28 (assets only; the N64/3DS switch comes later). Tunic + hat are the three
+// OoT3D (3DS) models, TP-28; switched in with the N64/3DS toggle (TP-29). Tunic + hat are the three
 // materials that use the green-baked tunic texture (link_01g for adult, childlink_01 for child):
 // body+sash+belt strip, shoulders/skirt/collar, hat. Everything else (hair, skin, eyes, boots,
 // gauntlets, shirt, pants) uses other textures and is NOT listed. Material names are
@@ -121,7 +121,7 @@ function b64ab(s){
   return u.buffer;
 }
 
-const tunicMats = [];
+const tunicMatsBy = { n64: [], '3ds': [] };
 const hideMat = new THREE.MeshBasicMaterial({ visible: false });
 
 function prepRoot(root, which){
@@ -143,7 +143,7 @@ function prepRoot(root, which){
         if (tunicNames.indexOf(nm) >= 0){
           tc = m.clone();
           if (TUNIC_MATS_3DS[which]) tc.userData.is3ds = true;
-          tunicMats.push(tc);
+          tunicMatsBy[TUNIC_MATS_3DS[which] ? '3ds' : 'n64'].push(tc);
         }
         list.push(tc || m);
       }
@@ -181,7 +181,7 @@ function recolor3ds(m, hex){
 }
 
 function applyTunic(hex){
-  for (const m of tunicMats){
+  for (const m of tunicMatsBy[currentVersion]){
     if (m && m.userData && m.userData.is3ds) recolor3ds(m, hex);
     else if (m && m.color) m.color.set('#' + hex.replace('#',''));
   }
@@ -198,10 +198,7 @@ async function addGlb(b64, which, yaw){
     loader.parse(typeof b64 === 'string' ? b64ab(b64) : b64, '', function(gltf){
       prepRoot(gltf.scene, which);
       if (which === 'child') repostLegs(gltf.scene);
-      if (which.slice(-3) === '3ds') which = which.slice(0, -3); // view name
       gltf.scene.rotation.y = yaw || 0; // per-model facing correction (radians)
-      views[which].scene.add(gltf.scene);
-      views[which].root = gltf.scene;
       resolve(gltf.scene);
     }, function(err){
       reject(err);
@@ -329,8 +326,14 @@ function tick(){
 
 // Center the orbit target on the view's model and back the camera off along the default
 // view direction until the whole model fits. baseDist is the zoom reference for syncing.
-function focusModel(v){
+function focusModel(v, keepView){
   if (!v.root) return;
+  // keepView: keep the current orbit direction, zoom and pan, relative to the new model's framing
+  let rel = null, pan = null;
+  if (keepView && v.baseDist && v.center){
+    rel = v.camera.position.clone().sub(v.controls.target).divideScalar(v.baseDist);
+    pan = v.controls.target.clone().sub(v.center).divideScalar(v.baseDist);
+  }
   const box = new THREE.Box3().expandByObject(v.root);
   if (box.isEmpty()) return;
   const size = box.getSize(new THREE.Vector3());
@@ -343,19 +346,73 @@ function focusModel(v){
   v.baseDist = dist;
   v.center = center.clone();
   v.controls.minDistance = dist * 0.4;
+  if (rel){
+    v.controls.target.copy(center).addScaledVector(pan, dist);
+    v.camera.position.copy(v.controls.target).addScaledVector(rel, dist);
+    v.camera.lookAt(v.controls.target);
+  }
   v.controls.update();
 }
+
+// --- N64 / 3DS version switch. Both sets are embedded, parsed on first use and then cached. ---
+const VERSIONS = {
+  n64: [['child', CHILD_GLB_B64, 'child', -Math.PI / 2] /* child GLB natively faces +X; turn it to face +Z (the camera). Adult already faces +Z. */,
+        ['adult', ADULT_GLB_B64, 'adult', 0]],
+  '3ds': [['child', CHILD_3DS_GLB_B64, 'child3ds', 0], ['adult', ADULT_3DS_GLB_B64, 'adult3ds', 0]] // both face +Z, feet on y=0
+};
+const VERSION_LABEL = { n64: 'N64', '3ds': '3DS' };
+const loaded = {}; // version -> { child: root, adult: root }
+let currentVersion = 'n64';
+let switchToken = 0;
+
+async function loadVersion(ver){
+  if (loaded[ver]) return loaded[ver];
+  const set = {};
+  for (const e of VERSIONS[ver]) set[e[0]] = await addGlb(e[1], e[2], e[3]);
+  loaded[ver] = set;
+  return set;
+}
+
+function showVersion(ver, keepView){
+  const set = loaded[ver];
+  currentVersion = ver;
+  for (const v of viewList){
+    if (v.root) v.scene.remove(v.root);
+    v.root = set[v.name];
+    v.scene.add(v.root);
+    focusModel(v, keepView);
+  }
+  applyTunic(window.__pendingTunic || DEFAULT_HEX);
+}
+
+// Called by the page's version toggle. Resolves true on success; on failure shows an error and keeps the old models.
+window.__switchModels = async function(ver){
+  if (!VERSIONS[ver] || ver === currentVersion) return true;
+  const token = ++switchToken;
+  if (!loaded[ver]) statusEl.textContent = 'LOADING ' + VERSION_LABEL[ver] + ' MODELS…';
+  try {
+    await loadVersion(ver);
+    if (token !== switchToken) return true; // a newer switch took over
+    showVersion(ver, true);
+    statusEl.textContent = VERSION_LABEL[ver] + ' models loaded — drag either view to orbit';
+    return true;
+  } catch (e) {
+    if (token === switchToken) statusEl.textContent = 'COULD NOT LOAD ' + VERSION_LABEL[ver] + ' MODELS: ' + (e && (e.message || e));
+    return false;
+  }
+};
 
 (async function main(){
   statusEl.textContent = 'LOADING REAL MODELS…';
   try {
-    if (new URLSearchParams(location.search).get('model') === '3ds'){
-      // Temporary preview of the OoT3D models (TP-28). Both are authored facing +Z, y up, feet on y=0.
-      await addGlb(CHILD_3DS_GLB_B64, 'child3ds');
-      await addGlb(ADULT_3DS_GLB_B64, 'adult3ds');
-    } else {
-    await addGlb(CHILD_GLB_B64, 'child', -Math.PI / 2) /* child GLB natively faces +X; turn it to face +Z (the camera). Adult already faces +Z. */;
-    await addGlb(ADULT_GLB_B64, 'adult');
+    const want = window.__version === '3ds' ? '3ds' : 'n64';
+    let failMsg = '';
+    try { await loadVersion(want); showVersion(want, false); }
+    catch (e) {
+      if (want === 'n64') throw e;
+      failMsg = 'COULD NOT LOAD 3DS MODELS: ' + (e && (e.message || e));
+      if (window.__versionFailed) window.__versionFailed('n64');
+      await loadVersion('n64'); showVersion('n64', false);
     }
     const f = new URLSearchParams(location.search).get('focus');
     if (f === 'child' || f === 'adult'){
@@ -369,7 +426,7 @@ function focusModel(v){
     applyAutoRotateMode();
     applyTunic(window.__pendingTunic || (new URLSearchParams(location.search).get('hex') || DEFAULT_HEX));
     window.__tunic3dReady = true;
-    statusEl.textContent = 'real OoT models loaded — drag either view to orbit';
+    statusEl.textContent = failMsg || 'real OoT models loaded — drag either view to orbit';
     tick();
   } catch (e) {
     statusEl.textContent = 'LOAD FAILED: ' + (e && (e.message || e));
