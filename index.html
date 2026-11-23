@@ -41,6 +41,12 @@
   .modebtn:hover{border-color:var(--gold-dim);color:#fff}
   .modebtn.on{background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600}
   .modebtn.on:hover{filter:brightness(1.08);color:#1b1508}
+  #modeswitch{align-items:center}
+  .verlabel{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-left:auto}
+  .verseg{display:flex}
+  .verseg .modebtn{border-radius:0;min-width:56px}
+  .verseg .modebtn:first-child{border-radius:10px 0 0 10px}
+  .verseg .modebtn:last-child{border-radius:0 10px 10px 0;border-left-width:0}
   #modelwrap{
     position:relative;flex:1;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;
     border:1px solid var(--line);
@@ -172,14 +178,19 @@
         <span class="chip" id="chipRaw"></span><span class="lab">Donated (R8G8B8)</span><code id="hexRaw" class="ghost">—</code>
       </div>
       <div class="qrow">
-        <span class="chip" id="chipQ"></span><span class="lab">In-game (R5G5B5)</span><code id="hexQ" class="ghost">—</code>
+        <span class="chip" id="chipQ"></span><span class="lab" id="labQ">In-game (R5G5B5)</span><code id="hexQ" class="ghost">—</code>
       </div>
     </div>
-    <p class="note"><b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.</p>
+    <p class="note" id="vernote"><b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.</p>
     </section>
   <div class="rightcol panel">
   <div id="modeswitch">
-    <button id="mode3d" class="modebtn on" title="Real N64 models recolored live">Real model</button>
+    <button id="mode3d" class="modebtn on" title="Real models recolored live">Real model</button>
+    <span class="verlabel" id="verlabel">Version</span>
+    <div class="verseg" role="group" aria-labelledby="verlabel">
+      <button type="button" class="modebtn on" id="ver-n64" data-ver="n64" aria-pressed="true" title="Ocarina of Time (Nintendo 64)">N64</button>
+      <button type="button" class="modebtn" id="ver-3ds" data-ver="3ds" aria-pressed="false" title="Ocarina of Time 3D (Nintendo 3DS)">3DS</button>
+    </div>
   </div>
   <label id="syncrow" class="syncrow"><input type="checkbox" id="syncrot" checked> <b>Rotate together</b> <span>— drag or zoom one view and the other follows</span></label>
   <div id="modelwrap">
@@ -240,6 +251,19 @@
   var presetsEl=document.getElementById('presets');
   var state={h:95,s:.76,v:.61};
 
+  /* ---------- N64 / 3DS version ---------- */
+  var VERS=['n64','3ds'];
+  var NOTES={
+    n64:'<b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.',
+    '3ds':'<b>3DS note:</b> Ocarina of Time 3D has no 5-bit limit for tunic colors. The OoT3D Randomizer takes a plain 6-digit RRGGBB hex and stores it as 8 bits per channel, so the in-game color is your hex exactly. (The game\u2019s own lighting still shades it a little.)'
+  };
+  function readSaved(){try{return localStorage.getItem('tunicVersion');}catch(e){return null;}}
+  function saveVer(v){try{localStorage.setItem('tunicVersion',v);}catch(e){}}
+  var urlVer=new URLSearchParams(location.search).get('version');
+  urlVer=urlVer&&urlVer.toLowerCase();
+  var version=VERS.indexOf(urlVer)>=0?urlVer:(VERS.indexOf(readSaved())>=0?readSaved():'n64');
+  window.__version=version;
+
   /* ---------- wheel base (hue ring + saturation radius, v=1) ---------- */
   var base=document.createElement('canvas'); base.width=SIZE; base.height=SIZE;
   (function(){
@@ -285,9 +309,8 @@
     state.s=Math.max(0,Math.min(1,state.s));
     state.v=Math.max(0,Math.min(1,state.v));
     var rgb=hsvToRgb(state.h,state.s,state.v);
-    var r5=q5(rgb[0]), g5=q5(rgb[1]), b5=q5(rgb[2]);
     var hexD=toHex(rgb[0],rgb[1],rgb[2]);
-    var hexG=toHex(r5,g5,b5);
+    var hexG=version==='3ds'?hexD:toHex(q5(rgb[0]),q5(rgb[1]),q5(rgb[2])); // 3DS stores 8 bits/channel, N64 snaps to 5
     chipRaw.style.background='#'+hexD;  chipQ.style.background='#'+hexG;
     hexRawEl.textContent='#'+hexD;      hexQEl.textContent='#'+hexG;
     hexRawEl.className=''; hexQEl.className='';
@@ -296,6 +319,28 @@
     if(document.activeElement!==hexInput) hexInput.value=hexD;
   }
   function refresh(){ renderWheel(); moveDot(); apply(); }
+  function paintVersionUI(){
+    VERS.forEach(function(v){
+      var b=document.getElementById('ver-'+v);
+      b.classList.toggle('on',v===version); b.setAttribute('aria-pressed',v===version?'true':'false');
+    });
+    document.getElementById('labQ').textContent=version==='3ds'?'In-game (R8G8B8)':'In-game (R5G5B5)';
+    document.getElementById('vernote').innerHTML=NOTES[version];
+  }
+  function setVersion(v,persist){
+    if(VERS.indexOf(v)<0) return;
+    var prev=version; version=v; window.__version=v;
+    paintVersionUI(); apply();
+    if(persist){
+      saveVer(v);
+      try{var u=new URL(location.href); u.searchParams.set('version',v); history.replaceState(null,'',u);}catch(e){}
+    }
+    if(window.__switchModels){
+      window.__switchModels(v).then(function(ok){ if(!ok && version===v){ version=prev; window.__version=prev; paintVersionUI(); apply(); saveVer(prev); } });
+    }
+  }
+  window.__versionFailed=function(v){ version=v; window.__version=v; paintVersionUI(); apply(); };
+  VERS.forEach(function(v){ document.getElementById('ver-'+v).addEventListener('click',function(){ setVersion(v,true); }); });
   function setHSV(h,s,v){ state.h=h; state.s=s; state.v=v; refresh(); }
   function setFromHex(str){
     var rgb=parseHex(str); if(!rgb) return false;
@@ -383,6 +428,7 @@
 
   /* ---------- init ---------- */
   valInput.value=Math.round(state.v*100);
+  paintVersionUI();
   setFromHex('3b9b24');
 })();
 </script>
@@ -390,7 +436,7 @@
 (function(){
   /* Mode buttons: the 3D view is the only mode for now. To add one, add a
      <button class="modebtn"> in #modeswitch and switch views in its handler. */
-  var btns = document.querySelectorAll('#modeswitch .modebtn');
+  var btns = document.querySelectorAll('#modeswitch > .modebtn');
   btns.forEach(function(b){
     b.addEventListener('click', function(){
       btns.forEach(function(o){ o.classList.toggle('on', o === b); });
