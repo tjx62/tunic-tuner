@@ -14,11 +14,14 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 const dir = pos[0], out = pos[1];
-if (!dir || !out) { console.error('usage: convert_3ds.cjs <dir> <out.glb> [--obj file] [--height h] [--keep i,j,k] [--yaw deg] [--up y|z]'); process.exit(1); }
+if (!dir || !out) { console.error('usage: convert_3ds.cjs <dir> <out.glb> [--obj file] [--height h] [--keep i,j,k] [--yaw deg] [--up y|z] [--single-sided mtl,mtl]'); process.exit(1); }
 const objName = opt('obj', fs.readdirSync(dir).find(f => /\(No Texture Mirroring\)\.obj$/.test(f)));
 const H = parseFloat(opt('height', '3'));
 const yaw = parseFloat(opt('yaw', '0')) * Math.PI / 180;
 const up = opt('up', 'y');
+// materials (substring match) rendered single-sided: the adult skirt (material1_001) has a coincident inner
+// lining layer that z-fights the outer surface and shows as a dark hem band when double-sided (TP-30).
+const single = opt('single-sided', '').split(',').filter(Boolean);
 
 const lines = fs.readFileSync(path.join(dir, objName), 'utf8').split('\n');
 const mtlFile = (lines.find(l => l.startsWith('mtllib ')) || '').slice(7).trim();
@@ -101,7 +104,7 @@ for (const p of prims) {
   const tex = mtls[p.mtl] && mtls[p.mtl].tex;
   const mname = p.mtl + '__' + (tex || 'none').replace(/\.png$/, '');
   if (!(mname in matIdx)) {
-    const m = { name: mname, doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.8 } };
+    const m = { name: mname, doubleSided: !single.some(x => mname.includes(x)), pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.8 } };
     if (tex) {
       if (!(tex in imgIdx)) {
         const f = path.join(dir, tex); const d = png.decode(f);
