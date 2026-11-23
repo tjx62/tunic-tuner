@@ -3,7 +3,7 @@ FROM nginx:1.27.3-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 
 WORKDIR /usr/share/nginx/html
-COPY index.html app3d.js object_link_child.glb object_link_boy.glb ./
+COPY index.html app3d.js object_link_child.glb object_link_boy.glb object_link_child_3ds.glb object_link_boy_3ds.glb ./
 COPY vendor/ ./vendor/
 
 EXPOSE 80
