@@ -17,6 +17,15 @@ An HTTP server is required because the app loads ES modules (three.js) for the r
 - Tunic recoloring: explicit per-model `TUNIC_MATS` lists in `app3d.js` pick the tunic and hat materials (shoulders, chest, hat, skirt), which are tinted directly; everything else keeps its original texture colors
 - R8G8B8 → R5G5B5 quantization chips: shows the donated hex and the true in-game color OoT can display (16-bit palettes snap 8-bit codes)
 
+## Live update in RetroArch (optional)
+Drag the picker and watch the tunic change in the running game: RetroArch + Mupen64Plus-Next, Ocarina of Time **NTSC-U 1.2** only. A small bridge (`tools/live_bridge.py`, Python 3 standard library, nothing to install) forwards the colors from the browser to RetroArch's network commands.
+1. In RetroArch: **Settings → Network → Network Commands: ON** (UDP port 55355), then start the game.
+2. On the machine that runs your browser and RetroArch, start the bridge from the repo folder: `python tools/live_bridge.py` (listens on `127.0.0.1:8814`; options `--port`, `--retroarch HOST:PORT`).
+3. In the app, tick **Live: connect to RetroArch** (below the model view). The status says *Connected*, *Bridge not found* or *RetroArch not found*. Same and per-tunic modes are both followed; writes are throttled while you drag.
+- **Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host (where RetroArch runs), not in Docker. Use the app at `http://localhost:8812/index.html`; the default bridge address `http://127.0.0.1:8814` works. If RetroArch is on another machine, use `--retroarch HOST:55355` (the bridge address field is under "How to set it up").
+- The bridge only accepts requests from pages on `localhost` / `127.0.0.1`. It writes the exact hex (no 5-bit snapping) to the tunic bytes at `0x800F8128` (+3 Goron, +6 Zora), using the core's word-swapped memory (`address ^ 3`). Disable any RetroArch cheat that sets the tunic color, or it will overwrite the live values every frame.
+- Test: `python tools/test_live_bridge.py` (fake RetroArch socket, no emulator).
+
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
@@ -24,6 +33,7 @@ An HTTP server is required because the app loads ES modules (three.js) for the r
 - `object_link_child_3ds.glb` / `object_link_boy_3ds.glb` — the OoT3D models (built by `tools/convert_3ds.cjs`), also mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_3DS`
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
+- `tools/live_bridge.py` — the live-update bridge (browser HTTP → RetroArch UDP); not part of the Docker image
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers
 
 URL params: `?version=n64|3ds` (which game's models; overrides the saved choice), `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` (with `mode=3d`) to center and frame that model; the other stays in the scene off to the side. Missing or unknown values keep the default view.
