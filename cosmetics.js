@@ -48,5 +48,55 @@ globalThis.TunicExport = (function () {
     return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
   }
 
-  return { TUNICS: TUNICS, normalizeHex: normalizeHex, tunicHexes: tunicHexes, cosmeticsObject: cosmeticsObject, cosmeticsJson: cosmeticsJson, hexBytes: hexBytes };
+  /* ---------- cheat codes (NTSC-U 1.2 only, TP-38) ----------
+     RAM (TP-35, confirmed in emulation): Kokiri tunic RGB at 0x800F8128, Goron +3, Zora +6; 3 bytes R,G,B each.
+     NTSC-U 1.0/1.1 have other addresses, so these codes must not be used there. */
+  var RAM_BASE = 0x800F8128;
+  var ROM_NAME = 'Zelda no Densetsu - Toki no Ocarina (NTSC-U 1.2)';
+  /* header CRCs of the NTSC-U 1.2 ROM, for the Project64 cheat section header */
+  var PJ64_HEADER = '[693BA2AE-B7F14E9F-C:45]';
+
+  function hex(n, w) { var s = n.toString(16).toUpperCase(); while (s.length < w) s = '0' + s; return s; }
+
+  /* GameShark 8-bit constant writes ("80XXXXXX 00YY"), 3 lines for one tunic, as an array of strings */
+  function gamesharkLines(tunicKey, state) {
+    var idx = TUNICS.map(function (t) { return t.key; }).indexOf(tunicKey);
+    if (idx < 0) throw new Error('Unknown tunic: ' + tunicKey);
+    var bytes = hexBytes(tunicHexes(state)[tunicKey]), base = RAM_BASE + idx * 3;
+    return bytes.map(function (b, i) { return hex(base + i, 8) + ' 00' + hex(b, 2); });
+  }
+
+  /* [{key, name, hex, lines:[...]}] for the three tunics */
+  function cheatList(state) {
+    var hx = tunicHexes(state);
+    return TUNICS.map(function (t) { return { key: t.key, name: t.name, hex: hx[t.key], lines: gamesharkLines(t.key, state) }; });
+  }
+
+  /* plain GameShark text, one code per line, with a name comment per tunic */
+  function gamesharkText(state) {
+    return cheatList(state).map(function (c) { return '// ' + c.name + ' ' + c.hex + '\n' + c.lines.join('\n'); }).join('\n');
+  }
+
+  /* RetroArch .cht: one cheat per tunic, lines joined with "+" (Mupen64Plus-Next reads GameShark that way) */
+  function retroarchCht(state) {
+    var list = cheatList(state), out = ['cheats = ' + list.length, ''];
+    list.forEach(function (c, i) {
+      out.push('cheat' + i + '_desc = "' + c.name + ' ' + c.hex + '"');
+      out.push('cheat' + i + '_code = "' + c.lines.join('+') + '"');
+      out.push('cheat' + i + '_enable = true', '');
+    });
+    return out.join('\n');
+  }
+
+  /* Project64 (1.6 Cheats .cht / 2.x .cht) section: header with the ROM CRCs, then CheatN="name",code,code,code */
+  function project64Cht(state) {
+    var out = [PJ64_HEADER, 'Name=' + ROM_NAME];
+    cheatList(state).forEach(function (c, i) {
+      out.push('Cheat' + i + '="' + c.name + ' ' + c.hex + '",' + c.lines.join(','));
+    });
+    return out.join('\n') + '\n';
+  }
+
+  return { TUNICS: TUNICS, normalizeHex: normalizeHex, tunicHexes: tunicHexes, cosmeticsObject: cosmeticsObject, cosmeticsJson: cosmeticsJson, hexBytes: hexBytes,
+    RAM_BASE: RAM_BASE, gamesharkLines: gamesharkLines, cheatList: cheatList, gamesharkText: gamesharkText, retroarchCht: retroarchCht, project64Cht: project64Cht };
 })();

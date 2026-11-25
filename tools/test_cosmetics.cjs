@@ -27,4 +27,23 @@ assert.ok(X.cosmeticsJson(same).includes('\n  "equipment_colors"'));
 assert.deepStrictEqual(X.hexBytes('#1E691B'), [0x1e, 0x69, 0x1b]);
 assert.throws(() => X.tunicHexes({ mode: 'different', kokiri: 'nope', goron: '#000000', zora: '#000000' }), /Kokiri Tunic/);
 assert.throws(() => X.hexBytes('zz'));
+
+// cheat codes (NTSC-U 1.2: Kokiri 0x800F8128, Goron +3, Zora +6)
+assert.deepStrictEqual(X.gamesharkLines('kokiri', diff), ['800F8128 00FE', '800F8129 0001', '800F812A 0001']);
+assert.deepStrictEqual(X.gamesharkLines('goron', diff), ['800F812B 0080', '800F812C 0080', '800F812D 0080']);
+assert.deepStrictEqual(X.gamesharkLines('zora', diff), ['800F812E 0027', '800F812F 0062', '800F8130 00C4']);
+assert.deepStrictEqual(X.gamesharkLines('zora', same), ['800F812E 003B', '800F812F 009B', '800F8130 0024']);
+assert.throws(() => X.gamesharkLines('nope', diff), /Unknown tunic/);
+assert.strictEqual(X.gamesharkText(diff).split('\n').filter(l => !l.startsWith('//')).length, 9);
+assert.strictEqual(X.retroarchCht(diff), [
+  'cheats = 3', '',
+  'cheat0_desc = "Kokiri Tunic #FE0101"', 'cheat0_code = "800F8128 00FE+800F8129 0001+800F812A 0001"', 'cheat0_enable = true', '',
+  'cheat1_desc = "Goron Tunic #808080"', 'cheat1_code = "800F812B 0080+800F812C 0080+800F812D 0080"', 'cheat1_enable = true', '',
+  'cheat2_desc = "Zora Tunic #2762C4"', 'cheat2_code = "800F812E 0027+800F812F 0062+800F8130 00C4"', 'cheat2_enable = true', ''].join('\n'));
+assert.strictEqual(X.project64Cht(diff), [
+  '[693BA2AE-B7F14E9F-C:45]', 'Name=Zelda no Densetsu - Toki no Ocarina (NTSC-U 1.2)',
+  'Cheat0="Kokiri Tunic #FE0101",800F8128 00FE,800F8129 0001,800F812A 0001',
+  'Cheat1="Goron Tunic #808080",800F812B 0080,800F812C 0080,800F812D 0080',
+  'Cheat2="Zora Tunic #2762C4",800F812E 0027,800F812F 0062,800F8130 00C4', ''].join('\n'));
+assert.throws(() => X.retroarchCht({ mode: 'same', kokiri: 'nope' }));
 console.log('cosmetics tests passed');

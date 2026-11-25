@@ -136,6 +136,7 @@
   .xrow .chip{width:34px;height:26px;border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
   .xrow .lab{font-size:13px;width:110px}
   .xrow code{font-family:Consolas,monospace;font-size:15px;color:var(--ink);min-width:72px}
+  .xh3{margin:18px 0 6px;font-size:15px}.xh3 span{color:var(--muted,#8a9);font-weight:400;font-size:12px}
   .xjson{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0b110a;font:12.5px/1.45 Consolas,monospace;color:var(--ink);overflow-x:auto;white-space:pre}
   .xhelp{font-size:12.5px;line-height:1.6;color:var(--muted);margin:14px 0 0}
   .xhelp summary{cursor:pointer;color:var(--gold);min-height:32px}
@@ -243,6 +244,23 @@
       <button class="act gold" id="xcopyAll" type="button">Copy all (cosmetics JSON)</button>
     </div>
     <pre class="xjson" id="xjson" aria-label="Cosmetics JSON"></pre>
+    <h3 class="xh3">Cheat codes <span>/ Ocarina of Time NTSC-U 1.2 only</span></h3>
+    <p class="xsub">GameShark codes that set the tunic colors while you play (RetroArch, Project64, real GameShark). They only work on the <b>U (V1.2)</b> ROM; other versions keep their colors at other addresses.</p>
+    <pre class="xjson" id="xcheat" aria-label="GameShark codes"></pre>
+    <div class="btnrow">
+      <button class="act gold" id="xcopyGs" type="button">Copy GameShark codes</button>
+      <button class="act" id="xdlRa" type="button">Download RetroArch .cht</button>
+      <button class="act" id="xdlPj" type="button">Download Project64 .cht</button>
+    </div>
+    <details class="xhelp">
+      <summary>How to use the cheat codes</summary>
+      <ol>
+        <li><b>RetroArch (Mupen64Plus-Next):</b> save the file as <code>Legend of Zelda, The - Ocarina of Time (U) (V1.2) [!].cht</code> (the same name as your ROM) in RetroArch's <code>cheats</code> folder, start the game, open Quick Menu &rarr; Cheats &rarr; Load Cheat File, then switch the three cheats on.</li>
+        <li><b>Project64:</b> add the file's text to <code>Config/Project64.cht</code> (1.6) or the game's cheat file, then tick the cheats under Options &rarr; Cheats.</li>
+        <li><b>Anything else:</b> type the codes in by hand as GameShark codes.</li>
+        <li>The colors apply while the game runs; the rest of the game (hat included) follows the tunic.</li>
+      </ol>
+    </details>
     <details class="xhelp" open>
       <summary>Where to paste this</summary>
       <ol>
@@ -566,7 +584,19 @@
     modeEl.textContent=st.mode==='same'?'Same color for all tunics: all three fields get the same hex.':'Different color per tunic: each field gets its own hex.';
     X.TUNICS.forEach(function(t){ var r=rows[t.key]; r.firstChild.style.background=hex[t.key]; r.querySelector('code').textContent=hex[t.key]; });
     jsonEl.textContent=X.cosmeticsJson(st);
+    cheatEl.textContent=X.gamesharkText(st);
   }
+  function save(name,text,btn){
+    try{
+      var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'})); a.download=name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+      var o=btn.textContent; btn.textContent='Saved'; setTimeout(function(){btn.textContent=o;},1200);
+    }catch(e){}
+  }
+  var cheatEl=document.getElementById('xcheat');
+  document.getElementById('xcopyGs').addEventListener('click',function(){ window.tunicCopy(cheatEl.textContent,this); });
+  document.getElementById('xdlRa').addEventListener('click',function(){ save('Ocarina of Time (U) (V1.2) tunics.cht',X.retroarchCht(window.tunicColors),this); });
+  document.getElementById('xdlPj').addEventListener('click',function(){ save('Ocarina of Time (U) (V1.2) tunics.cht',X.project64Cht(window.tunicColors),this); });
   window.tunicColors.addEventListener('change',render);
   render();
 })();
