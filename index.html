@@ -129,6 +129,20 @@
   .qrow code.ghost{color:var(--muted)}
   .note{font-size:11.5px;line-height:1.55;color:var(--muted);margin:14px 0 0}
   .note b{color:var(--gold);font-weight:600}
+  .tmode{border:0;margin:0 0 12px;padding:0;display:grid;gap:6px}
+  .tmode legend{padding:0;margin-bottom:6px;font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+  .tmode label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
+  .tmode input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+  .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+  .slots[hidden]{display:none}
+  .slot{
+    display:flex;flex-direction:column;align-items:center;gap:4px;background:#0b110a;border:1px solid var(--line);
+    color:var(--ink);border-radius:10px;padding:8px 4px;font:inherit;font-size:12px;cursor:pointer;min-height:64px;min-width:0;
+  }
+  .slot:hover{border-color:var(--gold-dim)}
+  .slot.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  .slot .sw{width:34px;height:20px;border-radius:5px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
+  .slot code{font-family:Consolas,monospace;font-size:12px;color:var(--muted)}
   footer{text-align:center;color:#565e4c;font-size:11px;padding:8px 0 26px}
   @media (prefers-reduced-motion:reduce){.hexrow.err{animation:none}}
 </style>
@@ -149,6 +163,13 @@
 <main>
   <section class="panel controls" aria-label="Color picker">
     <h2>Color Picker <span>/ wheel + hex</span></h2>
+
+    <fieldset class="tmode">
+      <legend>Tunic colors</legend>
+      <label><input type="radio" name="tmode" value="same" checked> Same color for all tunics</label>
+      <label><input type="radio" name="tmode" value="different"> Different color per tunic</label>
+    </fieldset>
+    <div class="slots" id="slots" hidden role="group" aria-label="Tunic to edit"></div>
 
     <div class="wheel-wrap">
       <canvas id="wheel" width="448" height="448" aria-label="Color wheel"></canvas>
@@ -303,8 +324,31 @@
     dot.style.top=(DISP/2+Math.sin(a)*r*K)+'px';
   }
 
+  /* ---------- tunicColors: shared state for other panels ----------
+     window.tunicColors is an EventTarget: {mode:'same'|'different', kokiri, goron, zora}
+     as '#rrggbb' (the picked "Donated" color, before any N64 5-bit snapping). In 'same'
+     mode all three are equal. Also .selected (slot being edited, 'different' mode only).
+     Listen with tunicColors.addEventListener('change', e => e.detail) — fires on every
+     picker move, mode switch and slot switch; detail is a plain snapshot copy. */
+  var SLOTS=['kokiri','goron','zora'];
+  var sharedHex='#3b9b24', slotHex={kokiri:'#3b9b24',goron:'#b02818',zora:'#2762c4'};
+  var tmode='same', selSlot='kokiri';
+  var tunicColors=new EventTarget();
+  Object.defineProperties(tunicColors,{
+    mode:{get:function(){return tmode;},enumerable:true},
+    selected:{get:function(){return tmode==='different'?selSlot:null;},enumerable:true},
+    kokiri:{get:function(){return tmode==='same'?sharedHex:slotHex.kokiri;},enumerable:true},
+    goron:{get:function(){return tmode==='same'?sharedHex:slotHex.goron;},enumerable:true},
+    zora:{get:function(){return tmode==='same'?sharedHex:slotHex.zora;},enumerable:true}
+  });
+  window.tunicColors=tunicColors;
+  function emitColors(){
+    tunicColors.dispatchEvent(new CustomEvent('change',{detail:{mode:tunicColors.mode,selected:tunicColors.selected,kokiri:tunicColors.kokiri,goron:tunicColors.goron,zora:tunicColors.zora}}));
+  }
+  function curHex(){return tmode==='same'?sharedHex:slotHex[selSlot];}
+
   /* ---------- apply ---------- */
-  function apply(){
+  function apply(commit){
     while(state.h>=360) state.h-=360; while(state.h<0) state.h+=360;
     state.s=Math.max(0,Math.min(1,state.s));
     state.v=Math.max(0,Math.min(1,state.v));
@@ -314,11 +358,42 @@
     chipRaw.style.background='#'+hexD;  chipQ.style.background='#'+hexG;
     hexRawEl.textContent='#'+hexD;      hexQEl.textContent='#'+hexG;
     hexRawEl.className=''; hexQEl.className='';
+    if(commit){
+      if(tmode==='same') sharedHex='#'+hexD; else slotHex[selSlot]='#'+hexD;
+      paintSlots(); emitColors();
+    }
     window.__pendingTunic = hexG;
     if(window.__tunicApply) window.__tunicApply(hexG);
     if(document.activeElement!==hexInput) hexInput.value=hexD;
   }
-  function refresh(){ renderWheel(); moveDot(); apply(); }
+  function refresh(commit){ renderWheel(); moveDot(); apply(commit!==false); }
+  var slotsEl=document.getElementById('slots'), slotBtns={};
+  SLOTS.forEach(function(k){
+    var b=document.createElement('button'); b.type='button'; b.className='slot';
+    b.innerHTML='<span class="sw"></span><span>'+k.charAt(0).toUpperCase()+k.slice(1)+'</span><code></code>';
+    b.addEventListener('click',function(){selSlot=k;loadCurrent();});
+    slotsEl.appendChild(b); slotBtns[k]=b;
+  });
+  function paintSlots(){
+    slotsEl.hidden=tmode!=='different';
+    SLOTS.forEach(function(k){
+      var b=slotBtns[k];
+      b.classList.toggle('on',k===selSlot); b.setAttribute('aria-pressed',k===selSlot?'true':'false');
+      b.firstChild.style.background=slotHex[k]; b.lastChild.textContent=slotHex[k].toUpperCase();
+    });
+  }
+  /* put the selected target's color into the picker without rewriting it */
+  function loadCurrent(){
+    var rgb=parseHex(curHex()), hsv=rgbToHsv(rgb[0],rgb[1],rgb[2]);
+    state.h=hsv[0]; state.s=hsv[1]; state.v=hsv[2]; valInput.value=Math.round(state.v*100);
+    hexrow.classList.remove('err');
+    renderWheel(); moveDot(); apply(false);
+    if(document.activeElement===hexInput) hexInput.value=curHex().slice(1);
+    paintSlots(); emitColors();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=tmode]'),function(r){
+    r.addEventListener('change',function(){ if(r.checked){tmode=r.value;loadCurrent();} });
+  });
   function paintVersionUI(){
     VERS.forEach(function(v){
       var b=document.getElementById('ver-'+v);
@@ -330,16 +405,16 @@
   function setVersion(v,persist){
     if(VERS.indexOf(v)<0) return;
     var prev=version; version=v; window.__version=v;
-    paintVersionUI(); apply();
+    paintVersionUI(); apply(false);
     if(persist){
       saveVer(v);
       try{var u=new URL(location.href); u.searchParams.set('version',v); history.replaceState(null,'',u);}catch(e){}
     }
     if(window.__switchModels){
-      window.__switchModels(v).then(function(ok){ if(!ok && version===v){ version=prev; window.__version=prev; paintVersionUI(); apply(); saveVer(prev); } });
+      window.__switchModels(v).then(function(ok){ if(!ok && version===v){ version=prev; window.__version=prev; paintVersionUI(); apply(false); saveVer(prev); } });
     }
   }
-  window.__versionFailed=function(v){ version=v; window.__version=v; paintVersionUI(); apply(); };
+  window.__versionFailed=function(v){ version=v; window.__version=v; paintVersionUI(); apply(false); };
   VERS.forEach(function(v){ document.getElementById('ver-'+v).addEventListener('click',function(){ setVersion(v,true); }); });
   function setHSV(h,s,v){ state.h=h; state.s=s; state.v=v; refresh(); }
   function setFromHex(str){
@@ -429,6 +504,7 @@
   /* ---------- init ---------- */
   valInput.value=Math.round(state.v*100);
   paintVersionUI();
+  paintSlots();
   setFromHex('3b9b24');
 })();
 </script>
