@@ -199,10 +199,10 @@
         <span class="chip" id="chipRaw"></span><span class="lab">Donated (R8G8B8)</span><code id="hexRaw" class="ghost">—</code>
       </div>
       <div class="qrow">
-        <span class="chip" id="chipQ"></span><span class="lab" id="labQ">In-game (R5G5B5)</span><code id="hexQ" class="ghost">—</code>
+        <span class="chip" id="chipQ"></span><span class="lab" id="labQ">In-game (R8G8B8)</span><code id="hexQ" class="ghost">—</code>
       </div>
     </div>
-    <p class="note" id="vernote"><b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.</p>
+    <p class="note" id="vernote"><b>N64 note:</b> the N64 game uses your hex exactly — all 8 bits per channel, no snapping. The game’s own lighting still shades it, so the tunic looks a bit darker on screen.</p>
     </section>
   <div class="rightcol panel">
   <div id="modeswitch">
@@ -259,7 +259,6 @@
     var v=parseInt(m[1],16);
     return [(v>>16)&255,(v>>8)&255,v&255];
   }
-  function q5(c){var x=c>>3;return(x<<3)|(x>>2);}
 
   /* ---------- elements ---------- */
   var cvs=document.getElementById('wheel'), ctx=cvs.getContext('2d');
@@ -275,7 +274,7 @@
   /* ---------- N64 / 3DS version ---------- */
   var VERS=['n64','3ds'];
   var NOTES={
-    n64:'<b>N64 reality check:</b> Ocarina stores tunic palettes as 16-bit color — 5 bits per channel — so the game snaps any 8-bit hex to the nearest value it can actually show. Y/A Link above are wearing the <i>in-game</i> color, which is what viewers really saw.',
+    n64:'<b>N64 note:</b> the N64 game uses your hex exactly — all 8 bits per channel, no snapping. The game\u2019s own lighting still shades it, so the tunic looks a bit darker on screen.',
     '3ds':'<b>3DS note:</b> Ocarina of Time 3D has no 5-bit limit for tunic colors. The OoT3D Randomizer takes a plain 6-digit RRGGBB hex and stores it as 8 bits per channel, so the in-game color is your hex exactly. (The game\u2019s own lighting still shades it a little.)'
   };
   function readSaved(){try{return localStorage.getItem('tunicVersion');}catch(e){return null;}}
@@ -326,7 +325,7 @@
 
   /* ---------- tunicColors: shared state for other panels ----------
      window.tunicColors is an EventTarget: {mode:'same'|'different', kokiri, goron, zora}
-     as '#rrggbb' (the picked "Donated" color, before any N64 5-bit snapping). In 'same'
+     as '#rrggbb' (the picked "Donated" color, which is also the exact in-game color on N64 and 3DS). In 'same'
      mode all three are equal. Also .selected (slot being edited, 'different' mode only).
      Listen with tunicColors.addEventListener('change', e => e.detail) — fires on every
      picker move, mode switch and slot switch; detail is a plain snapshot copy. */
@@ -354,7 +353,7 @@
     state.v=Math.max(0,Math.min(1,state.v));
     var rgb=hsvToRgb(state.h,state.s,state.v);
     var hexD=toHex(rgb[0],rgb[1],rgb[2]);
-    var hexG=version==='3ds'?hexD:toHex(q5(rgb[0]),q5(rgb[1]),q5(rgb[2])); // 3DS stores 8 bits/channel, N64 snaps to 5
+    var hexG=hexD; // both games use the 8-bit hex exactly (N64 verified in emulation, TP-35)
     chipRaw.style.background='#'+hexD;  chipQ.style.background='#'+hexG;
     hexRawEl.textContent='#'+hexD;      hexQEl.textContent='#'+hexG;
     hexRawEl.className=''; hexQEl.className='';
@@ -399,7 +398,7 @@
       var b=document.getElementById('ver-'+v);
       b.classList.toggle('on',v===version); b.setAttribute('aria-pressed',v===version?'true':'false');
     });
-    document.getElementById('labQ').textContent=version==='3ds'?'In-game (R8G8B8)':'In-game (R5G5B5)';
+    document.getElementById('labQ').textContent=version==='3ds'?'In-game (R8G8B8)':'In-game (R8G8B8)';
     document.getElementById('vernote').innerHTML=NOTES[version];
   }
   function setVersion(v,persist){

@@ -141,8 +141,13 @@ function prepRoot(root, which){
         }
         let tc = null;
         if (tunicNames.indexOf(nm) >= 0){
-          tc = m.clone();
-          if (TUNIC_MATS_3DS[which]) tc.userData.is3ds = true;
+          if (TUNIC_MATS_3DS[which]){ tc = m.clone(); tc.userData.is3ds = true; }
+          else {
+            // N64 tunic: Lambert (no specular) so black stays black; the standard material's
+            // specular term put a floor of ~34/255 under every color (TP-42).
+            tc = new THREE.MeshLambertMaterial({ name: m.name, map: m.map, vertexColors: m.vertexColors, side: m.side,
+              transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, depthWrite: m.depthWrite });
+          }
           tunicMatsBy[TUNIC_MATS_3DS[which] ? '3ds' : 'n64'].push(tc);
         }
         list.push(tc || m);
@@ -180,10 +185,26 @@ function recolor3ds(m, hex){
   ud.cx.putImageData(out, 0, 0); m.map.needsUpdate = true;
 }
 
+// N64 tunic look (TP-42). In the game the lit tunic pixel is the hex times a scene light gain, in
+// plain 8-bit space (TP-35 measured ~0.66/0.60/0.60 in Link's house, linear, no floor). Here we
+// want lit pixel = TUNIC_GAIN * hex on the front-lit chest. The scene's light on that chest gives
+// a linear irradiance of about TUNIC_E (calibrated by measuring a white tunic's chest pixel), so the
+// material color is set to lin(TUNIC_GAIN * hex) / TUNIC_E. Only the tunic materials are touched.
+const TUNIC_GAIN = 0.63; // neutral average of the game's house gain, so white stays white
+const TUNIC_E = 0.208;
+function n64TunicColor(m, hex){
+  const h = hex.replace('#','');
+  const c = [0, 2, 4].map(function(i){
+    const v = TUNIC_GAIN * parseInt(h.substr(i, 2), 16) / 255;
+    return (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) / TUNIC_E;
+  });
+  m.color.setRGB(c[0], c[1], c[2]);
+}
+
 function applyTunic(hex){
   for (const m of tunicMatsBy[currentVersion]){
     if (m && m.userData && m.userData.is3ds) recolor3ds(m, hex);
-    else if (m && m.color) m.color.set('#' + hex.replace('#',''));
+    else if (m && m.color) n64TunicColor(m, hex);
   }
 }
 
