@@ -252,6 +252,26 @@
       </ol>
     </details>
   </section>
+  <section class="panel xport" id="soh" aria-label="Ship of Harkinian export">
+    <h2>Ship of Harkinian <span>/ PC port config</span></h2>
+    <p class="xsub" id="sohmode"></p>
+    <div class="xrows" id="sohrows"></div>
+    <div class="btnrow">
+      <button class="act gold" id="sohCopyJson" type="button">Copy all (shipofharkinian.json)</button>
+      <button class="act" id="sohCopyCmd" type="button">Copy all (console commands)</button>
+    </div>
+    <pre class="xjson" id="sohjson" aria-label="shipofharkinian.json snippet"></pre>
+    <details class="xhelp" open>
+      <summary>Where to paste this</summary>
+      <ol>
+        <li><b>Config file (all tunics):</b> close the game first, then open <code>shipofharkinian.json</code>. On Windows it is normally next to <code>soh.exe</code>; on Linux it is in <code>~/.local/share/soh/</code> (or the folder you launch from if it already holds one). The snippet above is a piece of that file: if your file already has <code>"CVars"</code>, add only the missing <code>"gCosmetics"</code> or <code>"KokiriTunic"</code> parts inside it, and keep the commas valid. Save, then start the game.</li>
+        <li><b>One tunic:</b> use that tunic's <b>JSON</b> button for just its block, merged the same way.</li>
+        <li><b>While the game runs:</b> use <b>Commands</b> and paste the two lines per tunic into SoH's console window (Developer Tools menu). Each color needs both lines: the second one (<code>Changed 1</code>) switches the custom color on. To go back to vanilla, set <code>Changed</code> to 0.</li>
+        <li>SoH stores the exact 8 bits per channel, so the in-game color is your hex. The in-game cosmetics editor (Enhancements &gt; Cosmetics &gt; Link) shows the same colors.</li>
+        <li>Not tested in the game itself: the format is checked against SoH's source code, not a running SoH.</li>
+      </ol>
+    </details>
+  </section>
 </main>
 
 <footer>Unofficial fan tool, not affiliated with or endorsed by Nintendo. The preview uses Ocarina of Time's Link models and textures. The Legend of Zelda is a trademark of Nintendo.</footer>
@@ -569,6 +589,29 @@
   }
   window.tunicColors.addEventListener('change',render);
   render();
+  /* Ship of Harkinian block */
+  var sr=document.getElementById('sohrows'), sj=document.getElementById('sohjson'), sm=document.getElementById('sohmode'), srows={};
+  X.TUNICS.forEach(function(t){
+    var r=document.createElement('div'); r.className='xrow';
+    r.innerHTML='<span class="chip"></span><span class="lab">'+t.name+'</span><code></code><button type="button" class="act" data-k="json">JSON</button><button type="button" class="act" data-k="cmd">Commands</button>';
+    sr.appendChild(r); srows[t.key]=r;
+    r.querySelectorAll('button').forEach(function(b){
+      b.addEventListener('click',function(){
+        var st=window.tunicColors;
+        window.tunicCopy(b.dataset.k==='json'?X.sohConfigJson(st,[t.key]):X.sohCommands(st,[t.key]),b);
+      });
+    });
+  });
+  document.getElementById('sohCopyJson').addEventListener('click',function(){ window.tunicCopy(sj.textContent,this); });
+  document.getElementById('sohCopyCmd').addEventListener('click',function(){ window.tunicCopy(X.sohCommands(window.tunicColors),this); });
+  function renderSoh(){
+    var st=window.tunicColors, hex=X.tunicHexes(st);
+    sm.textContent=st.mode==='same'?'Same color for all tunics: all three entries get the same color.':'Different color per tunic: each entry gets its own color.';
+    X.TUNICS.forEach(function(t){ var r=srows[t.key]; r.firstChild.style.background=hex[t.key]; r.querySelector('code').textContent=hex[t.key]; });
+    sj.textContent=X.sohConfigJson(st);
+  }
+  window.tunicColors.addEventListener('change',renderSoh);
+  renderSoh();
 })();
 </script>
 <script type="module" src="app3d.js"></script>
