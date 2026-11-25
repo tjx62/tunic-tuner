@@ -97,6 +97,45 @@ globalThis.TunicExport = (function () {
     return out.join('\n') + '\n';
   }
 
-  return { TUNICS: TUNICS, normalizeHex: normalizeHex, tunicHexes: tunicHexes, cosmeticsObject: cosmeticsObject, cosmeticsJson: cosmeticsJson, hexBytes: hexBytes,
+
+  /* ---- Ship of Harkinian (TP-39). Names/format from TP-36, checked against libultraship's ConsoleVariable.cpp
+     (Save/LoadFromPath) and ConsoleWindow.cpp (SetCommand) in tools/test_cosmetics.cjs. ---- */
+  var SOH_ID = { kokiri: 'KokiriTunic', goron: 'GoronTunic', zora: 'ZoraTunic' };
+  function sohName(key, field) { return 'gCosmetics.Link.' + SOH_ID[key] + '.' + field; }
+
+  /* '#1E691B' -> {A,B,G,R,Type} (keys alphabetical, as the game writes them) */
+  function sohColor(hex) {
+    var b = hexBytes(hex);
+    return { A: 255, B: b[2], G: b[1], R: b[0], Type: 'RGBA' };
+  }
+
+  /* Nested CVars object for the chosen tunics (default: all three), same shape the game saves in shipofharkinian.json. */
+  function sohConfigObject(state, keys) {
+    var hex = tunicHexes(state), link = {};
+    (keys || TUNICS.map(function (t) { return t.key; })).forEach(function (k) {
+      link[SOH_ID[k]] = { Changed: 1, Value: sohColor(hex[k]) };
+    });
+    return { CVars: { gCosmetics: { Link: link } } };
+  }
+
+  /* 4-space indent and alphabetical keys, like the game's own file (nlohmann dump(4)). */
+  function sohConfigJson(state, keys) {
+    var o = sohConfigObject(state, keys), link = o.CVars.gCosmetics.Link, sorted = {};
+    Object.keys(link).sort().forEach(function (k) { sorted[k] = link[k]; });
+    o.CVars.gCosmetics.Link = sorted;
+    return JSON.stringify(o, null, 4);
+  }
+
+  /* In-game console lines (F1 / ~ console in SoH). 'set' needs 8 hex digits RRGGBBAA after '#'. */
+  function sohCommands(state, keys) {
+    var hex = tunicHexes(state), lines = [];
+    (keys || TUNICS.map(function (t) { return t.key; })).forEach(function (k) {
+      lines.push('set ' + sohName(k, 'Value') + ' ' + hex[k] + 'FF');
+      lines.push('set ' + sohName(k, 'Changed') + ' 1');
+    });
+    return lines.join('\n');
+  }
+
+  return { TUNICS: TUNICS, sohConfigObject: sohConfigObject, sohConfigJson: sohConfigJson, sohCommands: sohCommands, sohName: sohName, normalizeHex: normalizeHex, tunicHexes: tunicHexes, cosmeticsObject: cosmeticsObject, cosmeticsJson: cosmeticsJson, hexBytes: hexBytes,
     RAM_BASE: RAM_BASE, gamesharkLines: gamesharkLines, cheatList: cheatList, gamesharkText: gamesharkText, retroarchCht: retroarchCht, project64Cht: project64Cht };
 })();
