@@ -10,3 +10,7 @@ yaw*.html
 *_color.png
 *_mask.png
 verify_*.png
+
+# Python bytecode
+__pycache__/
+*.pyc
