@@ -145,6 +145,12 @@
   .xhelp summary{cursor:pointer;color:var(--gold);min-height:32px}
   .xhelp ol{margin:6px 0 0;padding-left:20px}
   .xhelp b{color:var(--ink);font-weight:600}
+  .applyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+  .applyrow .verlabel{min-width:56px;text-align:left}
+  .applyrow .verseg{flex-wrap:wrap}
+  .applyrow .verseg .modebtn{min-width:0}
+  [hidden]{display:none!important}
+  .agrp[data-game=soh] [data-g=ra],.agrp[data-game=ra] [data-g=soh]{display:none}
   .tmode{border:0;margin:0 0 12px;padding:0;display:grid;gap:6px}
   .tmode legend{padding:0;margin-bottom:6px;font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
   .tmode label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
@@ -239,32 +245,35 @@
   </div>
 
   </div>
-  <section class="panel xport" id="live" aria-label="Live update in the game">
-    <h2>Live <span>/ RetroArch (OoT NTSC-U 1.2) or Ship of Harkinian</span></h2>
-    <label class="liveurl" style="margin:0 0 8px">Game <select id="liveTarget" aria-label="Live target"><option value="retroarch">RetroArch + Mupen64Plus-Next</option><option value="soh">Ship of Harkinian</option></select></label>
+  <section class="panel xport" id="apply" aria-label="Apply to your game">
+    <h2>Apply to your game <span>/ pick where you play</span></h2>
+    <div class="applyrow"><span class="verlabel" id="gamelabel">Game</span>
+      <div class="verseg" role="group" aria-labelledby="gamelabel" id="gameseg">
+        <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
+        <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
+        <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
+      </div></div>
+    <div class="applyrow" id="methodrow"><span class="verlabel" id="methodlabel">Method</span>
+      <div class="verseg" role="group" aria-labelledby="methodlabel" id="methodseg"></div></div>
+    <select id="liveTarget" aria-label="Live target" hidden><option value="retroarch">RetroArch + Mupen64Plus-Next</option><option value="soh">Ship of Harkinian</option></select>
+
+    <div class="agrp" data-methods="live" data-game="soh" hidden>
     <label class="syncrow"><input type="checkbox" id="liveOn"> <b>Live: connect to the game</b> <span id="liveStatus" role="status">Off</span></label>
-    <p class="xsub" id="liveSub">Drag the picker and the tunic in the running game changes with it. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</p>
+    <p class="xsub" id="liveSub"><span data-g="soh">Drag the picker and the tunic in Ship of Harkinian changes with it, in the exact picker color. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</span><span data-g="ra">Drag the picker and the tunic in RetroArch changes with it. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</span></p>
     <details class="xhelp">
       <summary>How to set it up</summary>
       <ol>
-        <li>In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
-        <li>On the computer that runs RetroArch, start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
-        <li><b>Ship of Harkinian:</b> pick it in the Game list, then in SoH turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). SoH uses the exact picker color, no N64 conversion. Untick Live to put the vanilla colors back.</li>
-        <li>Tick the box above. It says <b>Connected</b> once the bridge reaches RetroArch.</li>
-        <li>The app (including the Docker one on port 8812) only talks to the bridge from your browser, so the bridge runs on the same machine as the browser, not in Docker. If RetroArch is on another machine, start the bridge with <code>--retroarch HOST:55355</code>.</li>
+        <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
+        <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). It uses the exact picker color, no N64 conversion. Untick Live to put the vanilla colors back.</li>
+        <li>Start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
+        <li>Tick the box above. It says <b>Connected</b> once the bridge reaches the game.</li>
+        <li>The app (including the Docker one on port 8812) only talks to the bridge from your browser, so the bridge runs on the same machine as the browser, not in Docker.<span data-g="ra"> If RetroArch is on another machine, start the bridge with <code>--retroarch HOST:55355</code>.</span></li>
       </ol>
       <label class="liveurl">Bridge address <input id="liveUrl" value="http://127.0.0.1:8814" spellcheck="false" aria-label="Bridge address"></label>
     </details>
-  </section>
-  <section class="panel xport" id="xport" aria-label="Connect to game">
-    <h2>Connect to game <span>/ OoT Randomizer cosmetics</span></h2>
-    <p class="xsub" id="xmode"></p>
-    <div class="xrows" id="xrows"></div>
-    <div class="btnrow">
-      <button class="act gold" id="xcopyAll" type="button">Copy all (cosmetics JSON)</button>
     </div>
-    <pre class="xjson" id="xjson" aria-label="Cosmetics JSON"></pre>
-    <h3 class="xh3">Cheat codes <span>/ Ocarina of Time NTSC-U 1.2 only</span></h3>
+
+    <div class="agrp" data-methods="cheat" hidden>
     <p class="xsub">GameShark codes that set the tunic colors while you play (RetroArch, Project64, real GameShark). They only work on the <b>U (V1.2)</b> ROM; other versions keep their colors at other addresses.</p>
     <pre class="xjson" id="xcheat" aria-label="GameShark codes"></pre>
     <div class="btnrow">
@@ -281,7 +290,16 @@
         <li>The colors apply while the game runs; the rest of the game (hat included) follows the tunic.</li>
       </ol>
     </details>
-    <details class="xhelp" open>
+    </div>
+
+    <div class="agrp" data-methods="rando" hidden>
+    <p class="xsub" id="xmode"></p>
+    <div class="xrows" id="xrows"></div>
+    <div class="btnrow">
+      <button class="act gold" id="xcopyAll" type="button">Copy all (cosmetics JSON)</button>
+    </div>
+    <pre class="xjson" id="xjson" aria-label="Cosmetics JSON"></pre>
+    <details class="xhelp">
       <summary>Where to paste this</summary>
       <ol>
         <li><b>One tunic:</b> in the OoT Randomizer (ootrandomizer.com generator or the desktop app) open the <b>Cosmetics</b> tab, find <b>Kokiri Tunic</b>, <b>Goron Tunic</b> and <b>Zora Tunic</b>, pick <b>Custom Color</b> and paste the hex (with or without the #) from its row above.</li>
@@ -289,17 +307,17 @@
         <li>The game uses the hex exactly, with no rounding to 5 bits. The randomizer needs a normal Ocarina of Time 1.0 ROM.</li>
       </ol>
     </details>
-  </section>
-  <section class="panel xport" id="soh" aria-label="Ship of Harkinian export">
-    <h2>Ship of Harkinian <span>/ PC port config</span></h2>
+    </div>
+
+    <div class="agrp" data-methods="json cmd" hidden>
     <p class="xsub" id="sohmode"></p>
     <div class="xrows" id="sohrows"></div>
     <div class="btnrow">
-      <button class="act gold" id="sohCopyJson" type="button">Copy all (shipofharkinian.json)</button>
-      <button class="act" id="sohCopyCmd" type="button">Copy all (console commands)</button>
+      <button class="act gold" id="sohCopyJson" type="button" data-methods="json">Copy all (shipofharkinian.json)</button>
+      <button class="act gold" id="sohCopyCmd" type="button" data-methods="cmd">Copy all (console commands)</button>
     </div>
-    <pre class="xjson" id="sohjson" aria-label="shipofharkinian.json snippet"></pre>
-    <details class="xhelp" open>
+    <pre class="xjson" id="sohjson" aria-label="shipofharkinian.json snippet" data-methods="json"></pre>
+    <details class="xhelp">
       <summary>Where to paste this</summary>
       <ol>
         <li><b>Config file (all tunics):</b> close the game first, then open <code>shipofharkinian.json</code>. On Windows it is normally next to <code>soh.exe</code>; on Linux it is in <code>~/.local/share/soh/</code> (or the folder you launch from if it already holds one). The snippet above is a piece of that file: if your file already has <code>"CVars"</code>, add only the missing <code>"gCosmetics"</code> or <code>"KokiriTunic"</code> parts inside it, and keep the commas valid. Save, then start the game.</li>
@@ -309,6 +327,7 @@
         <li>Not tested in the game itself: the format is checked against SoH's source code, not a running SoH.</li>
       </ol>
     </details>
+    </div>
   </section>
 </main>
 
@@ -711,6 +730,37 @@
   });
   urlEl.addEventListener('change',function(){ try{localStorage.setItem('tunicBridge',urlEl.value);}catch(e){} if(on.checked){ clearTimeout(pollT); last=null; poll(); } });
   window.tunicColors.addEventListener('change',onChange);
+})();
+</script>
+<script>
+(function(){
+  'use strict';
+  /* Apply to your game: pick a game, then a method; only that game+method's controls show. */
+  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']]};
+  var gameSeg=document.getElementById('gameseg'), methSeg=document.getElementById('methodseg'), methRow=document.getElementById('methodrow'), tgt=document.getElementById('liveTarget');
+  var game='soh', method='live', saved={};
+  try{ saved=JSON.parse(localStorage.getItem('tunicApply')||'{}')||{}; }catch(e){}
+  if(METHODS[saved.game]) game=saved.game;
+  function has(g,m){ return METHODS[g].some(function(x){return x[0]===m;}); }
+  method=has(game,saved.method)?saved.method:METHODS[game][0][0];
+  function render(){
+    [].forEach.call(gameSeg.children,function(b){ var on=b.dataset.game===game; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+    methSeg.textContent='';
+    METHODS[game].forEach(function(m){
+      var b=document.createElement('button'); b.type='button'; b.className='modebtn'+(m[0]===method?' on':''); b.dataset.method=m[0]; b.textContent=m[1]; b.setAttribute('aria-pressed',m[0]===method); methSeg.appendChild(b);
+    });
+    methRow.hidden=METHODS[game].length<2;
+    [].forEach.call(document.querySelectorAll('#apply [data-methods]'),function(el){
+      el.hidden=el.dataset.methods.split(' ').indexOf(method)<0;
+    });
+    [].forEach.call(document.querySelectorAll('#apply .agrp[data-game]'),function(el){ el.dataset.game=game; });
+    var want=game==='soh'?'soh':'retroarch';
+    if(method==='live' && tgt.value!==want){ tgt.value=want; tgt.dispatchEvent(new Event('change')); }
+  }
+  function save(){ try{ localStorage.setItem('tunicApply',JSON.stringify({game:game,method:method})); }catch(e){} }
+  gameSeg.addEventListener('click',function(e){ var b=e.target.closest('button[data-game]'); if(!b) return; game=b.dataset.game; if(!has(game,method)) method=METHODS[game][0][0]; save(); render(); });
+  methSeg.addEventListener('click',function(e){ var b=e.target.closest('button[data-method]'); if(!b) return; method=b.dataset.method; save(); render(); });
+  render();
 })();
 </script>
 <script type="module" src="app3d.js"></script>
