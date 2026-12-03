@@ -1,6 +1,6 @@
 const zlib=require('zlib'),fs=require('fs');
 exports.decode=function(f){
- const b=fs.readFileSync(f);let p=8,w,h,bd,ct,plte,trns,idat=[];
+ const b=Buffer.isBuffer(f)?f:fs.readFileSync(f);let p=8,w,h,bd,ct,plte,trns,idat=[];
  while(p<b.length){const l=b.readUInt32BE(p),t=b.toString('ascii',p+4,p+8),d=b.slice(p+8,p+8+l);p+=12+l;
   if(t==='IHDR'){w=d.readUInt32BE(0);h=d.readUInt32BE(4);bd=d[8];ct=d[9];}
   else if(t==='PLTE')plte=d;else if(t==='tRNS')trns=d;else if(t==='IDAT')idat.push(d);}
@@ -21,4 +21,12 @@ exports.decode=function(f){
   else if(ct===0){r=g=bl=out[o+x];}else if(ct===4){r=g=bl=out[o+x*2];a=out[o+x*2+1];}
   const q=(y*w+x)*4;px[q]=r;px[q+1]=g;px[q+2]=bl;px[q+3]=a;}
  return {w,h,px,ct,bd};
+};
+// 8-bit greyscale PNG from one byte per pixel
+exports.grayPng=function(w,h,g){
+ const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
+ const chunk=(t,d)=>{const l=Buffer.alloc(4),c=Buffer.alloc(4),td=Buffer.concat([Buffer.from(t),d]);let x=~0;for(const v of td)x=T[(x^v)&255]^(x>>>8);l.writeUInt32BE(d.length);c.writeUInt32BE((~x)>>>0);return Buffer.concat([l,td,c]);};
+ const ih=Buffer.alloc(13);ih.writeUInt32BE(w,0);ih.writeUInt32BE(h,4);ih[8]=8;
+ const raw=Buffer.alloc((w+1)*h);for(let y=0;y<h;y++)g.copy(raw,y*(w+1)+1,y*w,(y+1)*w);
+ return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ih),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 };
