@@ -192,7 +192,7 @@ function remakeMaterial(m, mesh){
   const n = p.name;
   p.specularIntensity = 0.5;
   if (/Hair/.test(n)){
-    if (!p.map){ p.map = strandTexture(); p.color.multiplyScalar(1.55); } // the game's hair colour; the strands average darker
+    if (!p.map){ p.map = strandTexture(); p.color.multiply(new THREE.Color().setRGB(1.4, 1.85, 2.5)); } // the game's hair colour, lifted toward gold; strands average darker
     else p.color.multiply(new THREE.Color().setRGB(0.95, 0.68, 0.45)); // the game's hair is a warmer gold
     p.roughness = 0.48; p.specularIntensity = 0.28; p.envMapIntensity = 0.7;
     p.anisotropy = m.map ? 0.75 : 0; // highlight across the strands (they run along uv.y); on the child's solid cards it glints white at edges
@@ -203,16 +203,16 @@ function remakeMaterial(m, mesh){
     if (!p.roughnessMap) p.roughness = 0.46; // the soft shine on nose, cheeks and lips
     p.sheen = 0.35; p.sheenRoughness = 0.5; p.sheenColor.setRGB(0.55, 0.16, 0.08); // warm glow at grazing angles
   } else if (/Eyebrow/.test(n)){
-    p.color.setRGB(0.5, 0.4, 0.3); p.alphaTest = 0.2; // darker, fuller brows, as in the game
+    p.color.setRGB(1.4, 1.25, 1.0); p.alphaTest = 0.25; // medium brown brows, between the game and the official renders
   } else if (/Eye_Inner/.test(n)){
     p.clearcoat = 1; p.clearcoatRoughness = 0.04; // wet surface with a catch light
-    p.color.setRGB(0.72, 0.63, 0.59); // part of the way to the game's warm grey eye tint: the whites are not paper white
+    p.color.setRGB(0.84, 0.78, 0.75); // part of the way to the game's warm grey eye tint: the whites are not paper white
     shadeUpperEye(p, mesh);
   } else if (/Cloth|Angin|Vest|Band|Pants|Inner/.test(n)){
     p.specularIntensity = 0.25;
     p.sheen = 0.25; p.sheenRoughness = 0.7; p.sheenColor.setRGB(0.25, 0.25, 0.22);
     p.normalScale.multiplyScalar(1.5); // the weave is very visible in the game
-    if (/Vest/.test(n)){ p.specularIntensity = 0.1; p.envMapIntensity = 0.7; p.roughness = 1.0; } // dyed hide, less glossy than its map alone gives
+    if (/Vest/.test(n)){ p.specularIntensity = 0.28; p.envMapIntensity = 0.85; } // dyed leather with a soft gloss
   } else if (/Leat|Boots|Glove|Shoulder/.test(n)){
     p.normalScale.multiplyScalar(1.2);
   }
