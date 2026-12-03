@@ -6,16 +6,19 @@
 //     then open the http://127.0.0.1:... link it prints in a browser (it only compresses images)
 //   node tools/sync_b64.cjs
 //
-// The exports are only read. No npm packages. The bind pose is already the same standing A-pose as
-// the N64/3DS models, so the skin is baked at bind and the skeleton dropped. Output: static mesh,
+// The exports are only read. No npm packages. The bind pose is an A-pose; the arms are first lowered
+// to the game's idle stance (see POSE), then the skin is baked and the skeleton dropped. Output: static mesh,
 // y up, facing +Z, feet on y=0, scaled to the N64 heights, one primitive per material (source names
 // kept). Per material: albedo, normal map, AO (red) / roughness (green) / metalness (blue), as WebP
-// (EXT_texture_webp). Positions/normals/uvs are quantized (KHR_mesh_quantization).
+// (EXT_texture_webp). Positions/normals/uvs are quantized (KHR_mesh_quantization). Cloth tiling and
+// colour tints come from the game's material settings (params.json from the extractor). A second
+// normal map (garment folds on cloth, pores on skin) is named in material extras.detail for app3d.js.
 const fs = require('fs'), path = require('path'), http = require('http');
 const { decode } = require('./png.cjs');
 
 const [SRC, MAPS, OUT = path.join(__dirname, '..')] = process.argv.slice(2);
 if (!MAPS) { console.error('usage: node tools/convert_remake.cjs <glb dir> <maps dir> [<out dir>]'); process.exit(1); }
+const PARAMS = JSON.parse(fs.readFileSync(path.join(MAPS, 'params.json')));
 const MODELS = [
   { src: 'Player_Child.Player_Child.glb', out: 'object_link_child_remake.glb', height: 3.0 },
   { src: 'Player_Adult.Player_Adult.glb', out: 'object_link_boy_remake.glb', height: 3.56 }
@@ -58,12 +61,42 @@ function trs(n) {
     t[0], t[1], t[2], 1];
 }
 
+// Where the arm bones point in the game's idle stance, judged from front and side screenshots:
+// degrees outward from straight down, and degrees forward.
+const POSE = { upper: { out: 14, fwd: -2 }, fore: { out: 8, fwd: 12 } };
+
+// Rotate the arm bones (and everything below them) in world space.
+function pose(j, world) {
+  const find = (name) => j.nodes.findIndex(n => n.name === name);
+  const at = (i) => world[i].slice(12, 15);
+  const unit = (v) => { const l = Math.hypot(...v); return v.map(x => x / l); };
+  const dirTo = (a, b) => unit(at(b).map((x, k) => x - at(a)[k]));
+  // shortest rotation taking direction a to b, about point p, as a 4x4 matrix
+  const turn = (a, b, p) => {
+    const [x, y, z] = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k = 1 / (1 + c);
+    const r = [c + x * x * k, x * y * k + z, x * z * k - y, 0, x * y * k - z, c + y * y * k, y * z * k + x, 0, x * z * k + y, y * z * k - x, c + z * z * k, 0, 0, 0, 0, 1];
+    for (let i = 0; i < 3; i++) r[12 + i] = p[i] - (r[i] * p[0] + r[4 + i] * p[1] + r[8 + i] * p[2]);
+    return r;
+  };
+  const apply = (i, m) => { world[i] = mul(m, world[i]); (j.nodes[i].children || []).forEach(c => apply(c, m)); };
+  for (const side of ['L', 'R']) {
+    const [upper, fore, wrist] = ['Arm_1_', 'Arm_2_', 'Wrist_'].map(n => find(n + side));
+    if (upper < 0 || fore < 0 || wrist < 0) throw new Error('arm bones not found');
+    const sx = Math.sign(at(wrist)[0]);
+    const target = ({ out, fwd }) => { const o = out * Math.PI / 180, f = fwd * Math.PI / 180; return unit([sx * Math.sin(o), -Math.cos(o) * Math.cos(f), Math.sin(f)]); };
+    apply(upper, turn(dirTo(upper, fore), target(POSE.upper), at(upper)));
+    apply(fore, turn(dirTo(fore, wrist), target(POSE.fore), at(fore)));
+  }
+}
+
 // every primitive with its skin applied: { mat, pos, nrm, uv, idx }
 function skinned(g) {
   const { j } = g, world = [];
   const walk = (i, p) => { world[i] = mul(p, trs(j.nodes[i])); (j.nodes[i].children || []).forEach(c => walk(c, world[i])); };
   const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   j.scenes[j.scene || 0].nodes.forEach(r => walk(r, I));
+  pose(j, world);
   const prims = [];
   j.nodes.forEach((node, ni) => {
     if (node.mesh === undefined) return;
@@ -169,9 +202,22 @@ function packJob(channels, label, max) {
   });
 }
 
+// the game stores a normal map's x in red/green/blue and its y in alpha
+function detailJob(name, max) {
+  return addJob('detail:' + name, name, () => {
+    const img = readPng(mapFile(name), () => mapFile(name)), w = Math.min(max, img.w), h = Math.min(max, img.h), px = resize(img, w, h);
+    for (let i = 0; i < w * h * 4; i += 4) {
+      const x = px[i] / 127.5 - 1, y = px[i + 3] / 127.5 - 1;
+      px[i + 1] = px[i + 3]; px[i + 2] = Math.round((Math.sqrt(Math.max(0, 1 - x * x - y * y)) + 1) * 127.5); px[i + 3] = 255;
+    }
+    return { w, h, px, quality: 0.9 };
+  });
+}
+
 // ---- one model: geometry and materials; images stay job numbers until they are encoded ----
 function prepare(model) {
   const g = readGlb(path.join(SRC, model.src));
+  const params = PARAMS[/Child/.test(model.src) ? 'Child' : 'Adult'];
   const prims = skinned(g).filter(p => !DROP.includes(g.j.materials[p.mat].name));
   const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   for (const p of prims) for (let i = 0; i < p.pos.length; i++) { mn[i % 3] = Math.min(mn[i % 3], p.pos[i]); mx[i % 3] = Math.max(mx[i % 3], p.pos[i]); }
@@ -186,7 +232,18 @@ function prepare(model) {
     const slot = (s) => { const i = x.samplers.indexOf(s); return i < 0 ? null : x.textures[i]; };
     const masked = src.alphaMode === 'MASK', hasColour = !!pbr.baseColorTexture;
     const tiled = x.samplers.includes('_ao1'); // woven cloth: tiled weave on uv0, the garment's AO on uv1
+    const set = params[src.name] || {};
     const part = { name: src.name, doubleSided: !!src.doubleSided, factor: pbr.baseColorFactor, masked, mesh: merge(list), tex: {}, tiled };
+    if (/Hair/.test(src.name) && !hasColour && set.tint) part.factor = [...set.tint, 1]; // the game colours this hair itself
+    if (tiled) {
+      part.mesh.uv = part.mesh.uv.map((x, i) => x * set.tile[i % 2]);
+      if (hasColour && set.tint) part.factor = [...set.tint, 1];
+    }
+    const detail = slot('_n1');
+    if (detail && mapFile(detail)) {
+      const skin = /^Skin_Detail/.test(detail);
+      part.detail = { job: detailJob(detail, skin ? 128 : 512), uv: skin ? 0 : 1, scale: skin ? set.tile : [1, 1] };
+    }
     if (hasColour) part.tex.colour = colourJob(sourceImage(g, pbr.baseColorTexture.index), masked, false);
     if (src.normalTexture) part.tex.normal = colourJob(sourceImage(g, src.normalTexture.index), false, true);
     const rough = mapFile(slot('_rgh0')), metal = mapFile(slot('_mt0')), ao = mapFile(slot(tiled ? '_ao1' : '_ao0'));
@@ -242,6 +299,7 @@ function write({ model, parts }, encoded) {
     if (t.normal !== undefined) mat.normalTexture = { index: texture(t.normal) };
     if (t.surface !== undefined) mat.pbrMetallicRoughness.metallicRoughnessTexture = { index: texture(t.surface) };
     if (t.ao !== undefined) mat.occlusionTexture = { index: texture(t.ao), texCoord: part.tiled ? 1 : 0 };
+    if (part.detail) mat.extras = { detail: { texture: texture(part.detail.job), uv: part.detail.uv, scale: part.detail.scale } };
     if (part.masked) { mat.alphaMode = 'MASK'; mat.alphaCutoff = /Hair|Eyelash|Eyebrow/.test(part.name) ? 0.3 : 0.5; }
 
     const pos = Buffer.alloc(n * 8), nrm = Buffer.alloc(n * 4), lo = [32767, 32767, 32767], hi = [-32767, -32767, -32767];

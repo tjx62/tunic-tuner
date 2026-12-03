@@ -23,10 +23,13 @@ exports.decode=function(f){
  return {w,h,px,ct,bd};
 };
 // 8-bit greyscale PNG from one byte per pixel
-exports.grayPng=function(w,h,g){
+exports.grayPng=function(w,h,g){return write(w,h,g,1,0);};
+// 8-bit RGBA PNG
+exports.rgbaPng=function(w,h,px){return write(w,h,px,4,6);};
+function write(w,h,g,n,type){
  const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
  const chunk=(t,d)=>{const l=Buffer.alloc(4),c=Buffer.alloc(4),td=Buffer.concat([Buffer.from(t),d]);let x=~0;for(const v of td)x=T[(x^v)&255]^(x>>>8);l.writeUInt32BE(d.length);c.writeUInt32BE((~x)>>>0);return Buffer.concat([l,td,c]);};
- const ih=Buffer.alloc(13);ih.writeUInt32BE(w,0);ih.writeUInt32BE(h,4);ih[8]=8;
- const raw=Buffer.alloc((w+1)*h);for(let y=0;y<h;y++)g.copy(raw,y*(w+1)+1,y*w,(y+1)*w);
+ const ih=Buffer.alloc(13);ih.writeUInt32BE(w,0);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=type;
+ const raw=Buffer.alloc((w*n+1)*h);for(let y=0;y<h;y++)g.copy(raw,y*(w*n+1)+1,y*w*n,(y+1)*w*n);
  return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ih),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 };
