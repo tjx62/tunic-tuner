@@ -40,7 +40,7 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
 - `object_link_child.glb` / `object_link_boy.glb` — baked static meshes with original textures embedded (mirrored inside app3d.js as base64)
 - `object_link_child_3ds.glb` / `object_link_boy_3ds.glb` — the OoT3D models (built by `tools/convert_3ds.cjs`), also mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_3DS`
-- `object_link_child_remake.glb` / `object_link_boy_remake.glb` — the Switch 2 remake models (built by `tools/convert_remake.cjs` from your own NUP Explorer export), mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_REMAKE`
+- `object_link_child_remake.glb` / `object_link_boy_remake.glb` — the Switch 2 remake models (built from your own NUP Explorer export and game package: run `tools/extract_remake_maps.cjs`, then `tools/convert_remake.cjs`; usage is at the top of each file), mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_REMAKE`
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
 - `tools/live_bridge.py` — the live-update bridge (browser HTTP → RetroArch UDP); not part of the Docker image

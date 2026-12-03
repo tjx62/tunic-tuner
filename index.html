@@ -384,7 +384,7 @@
   var NOTES={
     n64:'<b>N64 note:</b> the N64 game uses your hex exactly — all 8 bits per channel, no snapping. The game\u2019s own lighting still shades it, so the tunic looks a bit darker on screen.',
     '3ds':'<b>3DS note:</b> Ocarina of Time 3D has no 5-bit limit for tunic colors. The OoT3D Randomizer takes a plain 6-digit RRGGBB hex and stores it as 8 bits per channel, so the in-game color is your hex exactly. (The game\u2019s own lighting still shades it a little.)',
-    remake:'<b>Remake note:</b> a preview of your color on the Switch 2 models. It has not been compared with the Switch 2 game, and the \u201cApply to your game\u201d tools below are for the older games.'
+    remake:'<b>Remake note:</b> a preview of your color on the Switch 2 models. Its look is tuned by eye against in-game screenshots, not an exact copy of the game, and the \u201cApply to your game\u201d tools below are for the older games.'
   };
   function readSaved(){try{return localStorage.getItem('tunicVersion');}catch(e){return null;}}
   function saveVer(v){try{localStorage.setItem('tunicVersion',v);}catch(e){}}
