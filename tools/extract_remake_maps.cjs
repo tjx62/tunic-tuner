@@ -4,10 +4,11 @@
 //   node tools/extract_remake_maps.cjs <game.nup> <dir with Player_*.glb> <out dir outside the repo>
 //
 // Read-only on the game; the output is game data, so never commit it. Needs Node 22.15+ (zstd).
-// Only BC4 textures are decoded (almost all of these maps); ASTC ones are listed and skipped.
+// BC4 and ASTC (tools/astc.cjs) textures are decoded; the few BC1/BC7 ones are listed and skipped.
+// Pass --all to dump every texture of the materials, e.g. to check the decoder against the export's PNGs.
 // Container and swizzle layouts follow nx2kit's documentation of them (github.com/Santitub/nx2kit).
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const [NUP, SRC, OUT] = process.argv.slice(2);
+const [NUP, SRC, OUT] = process.argv.slice(2).filter(a => !a.startsWith('--'));
 if (!OUT) { console.error('usage: node tools/extract_remake_maps.cjs <game.nup> <glb dir> <out dir>'); process.exit(1); }
 
 const fd = fs.openSync(NUP, 'r');
@@ -86,12 +87,16 @@ function bc4(src, w, h) {
   return out;
 }
 
-const { grayPng } = require('./png.cjs');
+const { grayPng, rgbaPng } = require('./png.cjs');
+const astc = require('./astc.cjs');
+// BNTX format type (high byte) -> ASTC block size; low byte 6 means sRGB
+const ASTC = { 0x2d: [4, 4], 0x2e: [5, 4], 0x2f: [5, 5], 0x30: [6, 5], 0x31: [6, 6], 0x32: [8, 5], 0x33: [8, 6], 0x34: [8, 8],
+  0x35: [10, 5], 0x36: [10, 6], 0x37: [10, 8], 0x38: [10, 10], 0x39: [12, 10], 0x3a: [12, 12] };
 const wanted = new Set();
 for (const f of ['Player_Child.Player_Child.glb', 'Player_Adult.Player_Adult.glb']) {
   const b = fs.readFileSync(path.join(SRC, f));
   for (const m of JSON.parse(b.slice(20, 20 + b.readUInt32LE(12))).materials)
-    for (const t of m.extras.textures) if (/_(Rgh|AO|Mtl)$/.test(t)) wanted.add(t);
+    for (const t of m.extras.textures) if (/_(Rgh|AO|Mtl|Thc|Nrm|Gn0|Gn2|Gn3|Slt)$/.test(t) || process.argv.includes('--all')) wanted.add(t);
 }
 fs.mkdirSync(OUT, { recursive: true });
 for (const name of wanted) {
@@ -99,9 +104,37 @@ for (const name of wanted) {
   if (!files.has(p)) { console.log('not in the game:', name); continue; }
   const b = load(p), i = b.indexOf('BRTI'), info = i + 0x10;
   const fmt = u32(b, info + 12), w = u32(b, info + 20), h = u32(b, info + 24);
-  if (fmt !== 0x1d01) { console.log('skipped (format 0x' + fmt.toString(16) + '):', name); continue; }
-  const start = u64(b, u64(b, i + 0x70));
-  const blocks = deswizzle(b.subarray(start), Math.ceil(w / 4), Math.ceil(h / 4), 8, u32(b, info + 36));
-  fs.writeFileSync(path.join(OUT, name + '.png'), grayPng(w, h, bc4(blocks, w, h)));
-  console.log(name, w + 'x' + h);
+  const block = ASTC[fmt >> 8];
+  if (fmt !== 0x1d01 && !block) { console.log('skipped (format 0x' + fmt.toString(16) + '):', name); continue; }
+  const data = b.subarray(u64(b, u64(b, i + 0x70))), log2 = u32(b, info + 36);
+  const [bw, bh] = block || [4, 4];
+  const blocks = deswizzle(data, Math.ceil(w / bw), Math.ceil(h / bh), block ? 16 : 8, log2);
+  const png = block ? rgbaPng(w, h, astc.decode(blocks, w, h, bw, bh, (fmt & 255) === 6)) : grayPng(w, h, bc4(blocks, w, h));
+  fs.writeFileSync(path.join(OUT, name + '.png'), png);
+  console.log(name, w + 'x' + h, block ? 'ASTC ' + bw + 'x' + bh + (astc.lastBad ? ' (' + astc.lastBad + ' bad blocks)' : '') : 'BC4');
 }
+
+// Per-material shader settings from Link's BFRES, written to params.json for the converter.
+// Parameter names are stored only as hashes. The two used here were identified by their values:
+//   TILE  a texture transform (mode, scale x/y, rotation, move x/y): 7x7 / 9x10 on the woven cloth
+//         (its uv0 spans 0..1, the weave must repeat), 18x18 on skin (the pore detail normal)
+//   TINT  a colour (linear): warm yellow on the cloth, gold on hair, red (scattering) on skin
+const TILE = '2476eb9d', TINT = 'ad91cd2b';
+function materialParams(b) {
+  const u64 = (o) => Number(b.readBigUInt64LE(o)), str = (o) => b.toString('utf8', o + 2, o + 2 + b.readUInt16LE(o)), out = {};
+  for (let m = b.indexOf('FMAT'); m >= 0; m = b.indexOf('FMAT', m + 4)) {
+    const refl = u64(u64(m + 0x10)), params = u64(refl + 0x20), count = b.readUInt32LE(u64(refl + 0x28) + 4), data = u64(m + 0x58), p = {};
+    for (let k = 0; k < count; k++) {
+      const e = params + k * 24, hash = b.toString('hex', e + 8, e + 12), at = data + b.readUInt16LE(e + 16);
+      const floats = (o, n) => Array.from({ length: n }, (_, i) => +b.readFloatLE(o + i * 4).toFixed(4));
+      if (hash === TILE) p.tile = floats(at + 4, 2);
+      if (hash === TINT) p.tint = floats(at, 3);
+    }
+    out[str(u64(m + 8))] = p;
+  }
+  return out;
+}
+const params = {};
+for (const who of ['Child', 'Adult']) params[who] = materialParams(load('Model/Player_' + who + '.Player_' + who + '.bfres.zs'));
+fs.writeFileSync(path.join(OUT, 'params.json'), JSON.stringify(params, null, 1));
+console.log('params.json', Object.keys(params.Child).length, '+', Object.keys(params.Adult).length, 'materials');
