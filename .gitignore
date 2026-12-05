@@ -14,3 +14,6 @@ verify_*.png
 # Python bytecode
 __pycache__/
 *.pyc
+
+# build-only deps of tools/convert_remake.cjs (npm i --no-save)
+node_modules/
