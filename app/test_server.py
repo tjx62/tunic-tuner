@@ -1,5 +1,5 @@
 """The bridge started in-process on spare ports: the settings API, the page and the core endpoints."""
-import json, socket, tempfile, unittest, urllib.error, urllib.request
+import json, socket, tempfile, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 from app import server, settings
@@ -114,6 +114,61 @@ class ServerTests(unittest.TestCase):
             port = busy.getsockname()[1]
             with self.assertRaises(OSError):
                 server.Bridge(dict(self.config, http_port=port, sail_port=0), self.path)
+
+
+    def log_texts(self):
+        return [line['text'] for line in self.get_json('log')['lines']]
+
+    def wait_for_log(self, text):
+        for _ in range(100):
+            if text in self.log_texts():
+                return
+            time.sleep(0.05)
+        self.fail('%r not in %r' % (text, self.log_texts()))
+
+    def test_page_files(self):
+        for route, (name, kind) in server.FILES.items():
+            with urllib.request.urlopen(self.url + route.lstrip('/'), timeout=5) as f:
+                self.assertEqual((f.headers['Content-Type'], f.read()), (kind, (server.UI / name).read_bytes()))
+        for route in ('test_logic.cjs', 'ui/logic.js', '../settings.py', '%2e%2e/settings.py'):
+            self.assertEqual(request(self.url + route)[0], 404, route)
+
+    def test_log(self):
+        self.assertTrue(any(t.startswith('Bridge started on ' + self.url) for t in self.log_texts()))
+        request(self.url + 'settings', {'game_target': 'soh'})
+        request(self.url + 'settings', {'game_target': 'soh'})    # unchanged: no second line
+        request(self.url + 'colors?target=soh', {'kokiri': '#010203'})
+        request(self.url + 'restore?target=soh', b'')
+        request(self.url + 'colors?target=soh', b'nonsense')
+        texts = self.log_texts()
+        self.assertEqual(texts.count('Settings saved: game_target = soh'), 1)
+        for want in ('Colors for Ship of Harkinian: kokiri #010203', 'Original colors restored (Ship of Harkinian)',
+                     'Refused POST /colors (400)'):
+            self.assertIn(want, texts)
+
+    def test_log_sail_connection(self):
+        game = socket.create_connection(('127.0.0.1', self.config['sail_port']), timeout=5)
+        self.wait_for_log('Ship of Harkinian connected')
+        game.close()
+        self.wait_for_log('Ship of Harkinian disconnected')
+
+    def test_log_is_for_the_apps_own_page_only(self):
+        for headers in ({'Origin': 'http://localhost:8812'}, {'Host': 'evil.example'}):
+            self.assertEqual(request(self.url + 'log', headers=headers)[0], 403, headers)
+
+    def test_browser_link(self):
+        self.assertEqual(self.get_json('log')['link'], {'origin': None, 'seen_ago': None})
+        # the app's own page and a foreign site are not the picker
+        request(self.url + 'status')
+        request(self.url + 'status', headers={'Origin': self.url.rstrip('/')})
+        request(self.url + 'status', headers={'Origin': 'http://evil.example'})
+        self.assertIsNone(self.get_json('log')['link']['origin'])
+        for _ in range(2):
+            request(self.url + 'status', headers={'Origin': 'http://localhost:8812'})
+        link = self.get_json('log')['link']
+        self.assertEqual(link['origin'], 'http://localhost:8812')
+        self.assertLess(link['seen_ago'], 5)
+        self.assertEqual(self.log_texts().count('Picker page connected from http://localhost:8812'), 1)
 
 
 if __name__ == '__main__':
