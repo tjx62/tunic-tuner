@@ -24,7 +24,7 @@ Drag the picker and watch the tunic change in the running game: RetroArch + Mupe
 3. In the app, tick **Live: connect to RetroArch** (below the model view). The status says *Connected*, *Bridge not found* or *RetroArch not found*. Same and per-tunic modes are both followed; writes are throttled while you drag.
 - **Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host (where RetroArch runs), not in Docker. Use the app at `http://localhost:8812/index.html`; the default bridge address `http://127.0.0.1:8814` works. If RetroArch is on another machine, use `--retroarch HOST:55355` (the bridge address field is under "How to set it up").
 - The bridge only accepts requests from pages on `localhost` / `127.0.0.1`. It writes the exact hex (no 5-bit snapping) to the tunic bytes at `0x800F8128` (+3 Goron, +6 Zora), using the core's word-swapped memory (`address ^ 3`). Disable any RetroArch cheat that sets the tunic color, or it will overwrite the live values every frame.
-- Test: `python tools/test_live_bridge.py` (fake RetroArch socket and fake Sail client, no emulator or game).
+- Test: `python -m unittest discover` from the repo folder runs all the bridge tests (fake RetroArch socket and fake Sail client, no emulator or game).
 
 ### Live update in Ship of Harkinian
 
@@ -32,6 +32,7 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 1. Start the bridge on the machine where SoH runs: `python tools/live_bridge.py`. Besides the browser port (8814) it **listens on `127.0.0.1:43384`** (`--sail-port` to change, `0` to turn off).
 2. In SoH (9.x) open the menu and turn on **Network > Sail > Enable**. SoH's Sail remote is a TCP *client* that connects to that port (CVars `gRemote.Sail.Host` / `gRemote.Sail.Port` / `gRemote.Sail.Enabled`). The app shows *Waiting for SoH* until it connects, then *Connected to Ship of Harkinian*. If SoH was started first it keeps retrying; if you restart SoH it reconnects and gets the current colors again.
 3. Tick **Live**. Dragging the picker sends, per tunic, `set gCosmetics.Link.KokiriTunic.Value #RRGGBBFF` and `set gCosmetics.Link.KokiriTunic.Changed 1` (same for `GoronTunic`, `ZoraTunic`) as NUL-terminated JSON. Same / per-tunic mode is followed. Colors are throttled and coalesced (latest wins). Unticking Live sets `Changed 0`, so the vanilla colors come back.
+- **Running Crowd Control too?** It also uses port 43384 by default. Move Sail to another port, for example 43386: set SoH's `gRemote.Sail.Port` to `43386` and start the bridge with `python tools/live_bridge.py --sail-port 43386`.
 - SoH gets the exact picker hex: it renders the tunic's color directly, so none of the N64 conversion is needed.
 - **Docker setup** (compose project `tunic-picker`, app on `http://localhost:8812`): the bridge is *not* in the container. The game runs on the Windows host, so run the bridge on the Windows host too (`python tools/live_bridge.py`); your browser reaches it at `http://127.0.0.1:8814` and SoH connects to `127.0.0.1:43384`, both on the same host. If the game runs in WSL or another machine, start the bridge with `--bind 0.0.0.0` and point SoH's Sail host (`gRemote.Sail.Host`) at the bridge machine.
 
@@ -43,7 +44,9 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 - `object_link_child_remake.glb` / `object_link_boy_remake.glb` — the Switch 2 remake models (built from your own NUP Explorer export and game package: run `tools/extract_remake_maps.cjs`, then `tools/convert_remake.cjs`; usage is at the top of each file), mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_REMAKE`
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
-- `tools/live_bridge.py` — the live-update bridge (browser HTTP → RetroArch UDP); not part of the Docker image
+- `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail)
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers
 
 URL params: `?version=n64|3ds|remake` (which game's models; overrides the saved choice), `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` (with `mode=3d`) to center and frame that model; the other stays in the scene off to the side. Missing or unknown values keep the default view.
