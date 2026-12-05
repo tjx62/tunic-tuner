@@ -36,6 +36,38 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 - SoH gets the exact picker hex: it renders the tunic's color directly, so none of the N64 conversion is needed.
 - **Docker setup** (compose project `tunic-picker`, app on `http://localhost:8812`): the bridge is *not* in the container. The game runs on the Windows host, so run the bridge on the Windows host too (`python tools/live_bridge.py`); your browser reaches it at `http://127.0.0.1:8814` and SoH connects to `127.0.0.1:43384`, both on the same host. If the game runs in WSL or another machine, start the bridge with `--bind 0.0.0.0` and point SoH's Sail host (`gRemote.Sail.Host`) at the bridge machine.
 
+## Chat commands (rules engine; Twitch not connected yet)
+
+`bridge/chat_rules.py` turns chat messages into color changes. Nothing reads a chat yet, so these commands do nothing in a stream until the Twitch input is added.
+
+| Command | What it does |
+| --- | --- |
+| `!tunic ff0000`, `!tunic #f00`, `!tunic red` | Color the tunic(s): all three in `same` mode, `default_tunic` in `per-tunic` mode |
+| `!tunic zora blue`, `!tunic kokiri 3b9b24` | Color one tunic (`kokiri`, `goron`, `zora`, or `all`) |
+| `!tunic reset` | Back to the game's own colors (mods and broadcaster only by default) |
+
+Commands and names ignore case. Built-in names: red, crimson, maroon, orange, gold, yellow, lime, green, forest, olive, mint, teal, cyan, aqua, sky, blue, navy, indigo, purple, violet, lavender, magenta, pink, salmon, coral, brown, tan, beige, white, silver, gray, grey, black.
+
+Settings (`Config`, saved as JSON; any subset may be given):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Chat control on or off |
+| `prefix` | `"!tunic"` | The command word |
+| `mode`, `default_tunic` | `"same"`, `"kokiri"` | What a command naming no tunic colors (`"same"` or `"per-tunic"`) |
+| `mods_only` | `false` | Only mods and the broadcaster may use commands |
+| `reset_mods_only` | `true` | Only mods and the broadcaster may reset |
+| `user_cooldown` | `30` | Seconds between one user's changes (`0` = off) |
+| `global_cooldown` | `5` | Seconds between any two changes (`0` = off) |
+| `max_per_minute` | `20` | Changes accepted in any 60 seconds (`0` = no limit) |
+| `allowed_tunics` | all three | Tunics chat may color; an "all" command colors only these |
+| `blocked_colors` | `[]` | Hex or names that are refused (exact color only) |
+| `min_luminance` | `0` | Refuse colors darker than this, 0 to 1 (`0` = off; pure blue is about 0.07, navy 0.04) |
+| `names` | `{}` | Extra color names, e.g. `{"hylia": "#1e90ff"}`; may override a built-in |
+| `log_size` | `50` | Recent commands kept (who, what, result) |
+
+Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
+
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
@@ -45,7 +77,7 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
 - `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail), `chat_rules.py` (chat commands and their rules), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers
 
