@@ -27,7 +27,7 @@ class Base(unittest.TestCase):
 class DeviceFlow(Base):
     def test_success_saves_a_private_file(self):
         self.assertEqual(self.sign_in(), 'streamer')
-        self.assertEqual(self.twitch.calls[0][2], {'client_id': CLIENT_ID, 'scopes': 'chat:read'})
+        self.assertEqual(self.twitch.calls[0][2], {'client_id': CLIENT_ID, 'scopes': 'chat:read chat:edit'})
         poll = self.twitch.calls[1]
         self.assertEqual((poll[1], poll[2]['grant_type'], poll[2]['device_code']),
                          (TOKEN_URL, DEVICE_GRANT, 'DEVICE-SECRET'))

@@ -9,6 +9,7 @@ class FakeOAuth:
         self.calls = []
         self.polls = []                          # scripted (status, body) for device polls; then success
         self.valid = {}                          # access token -> login
+        self.scopes = ['chat:read', 'chat:edit']
         self.refresh_tokens = set()
         self.n = 0
         self.device = {'device_code': 'DEVICE-SECRET', 'user_code': 'ABCD-EFGH', 'interval': 5, 'expires_in': 1800,
@@ -30,7 +31,7 @@ class FakeOAuth:
             token = headers['Authorization'].split(' ', 1)[1]
             if token not in self.valid:
                 return 401, {'status': 401, 'message': 'invalid access token'}
-            return 200, {'client_id': CLIENT_ID, 'login': self.valid[token]}
+            return 200, {'client_id': CLIENT_ID, 'login': self.valid[token], 'scopes': list(self.scopes)}
         assert url == TOKEN_URL
         if form['grant_type'] == 'refresh_token':
             if form['refresh_token'] not in self.refresh_tokens:

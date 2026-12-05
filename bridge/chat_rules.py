@@ -23,6 +23,9 @@ NAMED_COLORS = {
 }
 RESERVED = ('reset', ALL) + TUNICS   # command words: they can't be color names
 MODES = ('same', 'per-tunic')
+# why a command can be refused (Action.code); replies.py has the chat wording for each
+REFUSALS = ('usage', 'bad_color', 'tunic_not_allowed', 'color_blocked', 'color_too_dark', 'mods_only',
+            'cooldown', 'global_cooldown', 'rate_limit', 'off', 'no_game')
 WINDOW = 60.0                        # seconds, for max_per_minute
 TEXT_LIMIT = 100                     # characters of chat text kept in the log and in reasons
 
@@ -47,12 +50,16 @@ class Config:
     min_luminance: float = 0         # 0..1; darker colors are refused; 0 = off
     names: dict = dataclasses.field(default_factory=dict)            # extra names: {'name': '#rrggbb'}
     log_size: int = 50
+    reply_on_errors: bool = True     # answer in chat when a command is refused
+    reply_on_success: bool = False   # and when it worked
+    reply_kinds: list = dataclasses.field(default_factory=lambda: list(REFUSALS))   # which refusals get a reply
+    reply_user_cooldown: float = 30  # seconds between replies to one viewer; 0 = only the overall send limit
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
-        for key in ('enabled', 'mods_only', 'reset_mods_only'):
+        for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
-        for key in ('user_cooldown', 'global_cooldown', 'min_luminance'):
+        for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown'):
             v = getattr(self, key)
             _check(type(v) in (int, float) and math.isfinite(v) and v >= 0, key, 'a number, 0 or more')
         _check(self.min_luminance <= 1, 'min_luminance', 'between 0 and 1')
@@ -67,6 +74,10 @@ class Config:
         _check(isinstance(self.allowed_tunics, (list, tuple)) and all(t in TUNICS for t in self.allowed_tunics),
                'allowed_tunics', 'a list of ' + ', '.join(TUNICS))
         self.allowed_tunics = [t for t in TUNICS if t in self.allowed_tunics]
+
+        _check(isinstance(self.reply_kinds, (list, tuple)) and all(k in REFUSALS for k in self.reply_kinds),
+               'reply_kinds', 'a list of ' + ', '.join(REFUSALS))
+        self.reply_kinds = [k for k in REFUSALS if k in self.reply_kinds]
 
         _check(isinstance(self.names, dict), 'names', 'an object of name: color')
         names = {}
@@ -117,6 +128,7 @@ class Message:
     text: str = ''
     timestamp: float = 0.0
     user_id: str = ''
+    id: str = ''                     # Twitch's message id: what a reply threads under
 
 
 @dataclasses.dataclass(frozen=True)
@@ -124,6 +136,8 @@ class Action:
     kind: str                        # 'set' | 'reset' | 'ignored' | 'rejected'
     colors: dict = dataclasses.field(default_factory=dict)   # 'set': {tunic: 'rrggbb'}, ready for Core.apply
     reason: str = ''                 # 'ignored' / 'rejected': why, fit to show
+    code: str = dataclasses.field(default='', compare=False)       # the refusal kind, one of REFUSALS
+    detail: dict = dataclasses.field(default_factory=dict, compare=False)   # for the reply: seconds, value, tunic
 
 
 def luminance(color):
@@ -133,7 +147,9 @@ def luminance(color):
 
 
 class _Refused(Exception):
-    pass
+    def __init__(self, reason, code, **detail):
+        super().__init__(reason)
+        self.code, self.detail = code, detail
 
 
 class ChatRules:
@@ -165,14 +181,14 @@ class ChatRules:
             if args is None:
                 return Action('ignored', reason='not a command')
             if not self.config.enabled:
-                action = Action('ignored', reason='chat control is off')
+                action = Action('ignored', reason='chat control is off', code='off')
             elif unavailable and (why := unavailable()):
-                action = Action('ignored', reason=why)
+                action = Action('ignored', reason=why, code='no_game')
             else:
                 try:
                     action = self._decide(message, args)
-                except (_Refused, ColorError) as e:
-                    action = Action('rejected', reason=str(e))
+                except _Refused as e:
+                    action = Action('rejected', reason=str(e), code=e.code, detail=e.detail)
             self._log.append({'time': message.timestamp, 'user': message.user,
                               'display_name': message.display_name or message.user,
                               'text': message.text[:TEXT_LIMIT], 'result': action.kind,
@@ -191,16 +207,16 @@ class ChatRules:
         cfg = self.config
         mod = message.is_mod or message.is_broadcaster
         if cfg.mods_only and not mod:
-            raise _Refused('only mods can change colors right now')
+            raise _Refused('only mods can change colors right now', 'mods_only')
         usage = 'use %s [tunic] <color>' % cfg.prefix
         if not args:
-            raise _Refused(usage)
+            raise _Refused(usage, 'usage')
 
         if args[0].lower() == 'reset':
             if len(args) > 1:
-                raise _Refused('use %s reset on its own' % cfg.prefix)
+                raise _Refused('use %s reset on its own' % cfg.prefix, 'usage')
             if cfg.reset_mods_only and not mod:
-                raise _Refused('only mods can reset')
+                raise _Refused('only mods can reset', 'mods_only')
             if not mod:              # a mod's reset is the undo button: no cooldown or limit holds it back
                 self._take_turn(message.user)
             return Action('reset')
@@ -208,13 +224,16 @@ class ChatRules:
         named = args[0].lower() if args[0].lower() in TUNICS + (ALL,) else None
         rest = args[1:] if named else args
         if len(rest) != 1:
-            raise _Refused(usage)
+            raise _Refused(usage, 'usage')
         tunics = self._tunics(named)
-        color = normalize_hex(rest[0][:TEXT_LIMIT], cfg.color_names())
+        try:
+            color = normalize_hex(rest[0][:TEXT_LIMIT], cfg.color_names())
+        except ColorError as e:
+            raise _Refused(str(e), 'bad_color', value=rest[0][:TEXT_LIMIT])
         if color in cfg.blocked_colors:
-            raise _Refused('that color is blocked')
+            raise _Refused('that color is blocked', 'color_blocked')
         if luminance(color) < cfg.min_luminance:
-            raise _Refused('that color is too dark')
+            raise _Refused('that color is too dark', 'color_too_dark')
         self._take_turn(message.user)
         return Action('set', {t: color for t in tunics})
 
@@ -225,20 +244,22 @@ class ChatRules:
             named = ALL if cfg.mode == 'same' else cfg.default_tunic
         tunics = tuple(t for t in tunics_for(named) if t in cfg.allowed_tunics)
         if not tunics:
-            raise _Refused('the %s tunic is not open to chat' % named if named != ALL else 'no tunic is open to chat')
+            raise _Refused('the %s tunic is not open to chat' % named if named != ALL else 'no tunic is open to chat',
+                           'tunic_not_allowed', tunic=named if named != ALL else None)
         return tunics
 
     def _take_turn(self, user):
         """Applies the cooldowns and the per-minute limit, and records the command if it passes."""
         cfg, now, user = self.config, self.clock(), user.lower()
-        for since, cooldown, what in ((self.user_last.get(user), cfg.user_cooldown, 'your cooldown'),
-                                      (self.last, cfg.global_cooldown, 'cooldown')):
+        for since, cooldown, what, code in ((self.user_last.get(user), cfg.user_cooldown, 'your cooldown', 'cooldown'),
+                                            (self.last, cfg.global_cooldown, 'cooldown', 'global_cooldown')):
             if since is not None and now - since < cooldown:
-                raise _Refused('%s: wait %d s' % (what, math.ceil(cooldown - (now - since))))
+                seconds = math.ceil(cooldown - (now - since))
+                raise _Refused('%s: wait %d s' % (what, seconds), code, seconds=seconds)
         while self.recent and now - self.recent[0] >= WINDOW:
             self.recent.popleft()
         if cfg.max_per_minute and len(self.recent) >= cfg.max_per_minute:
-            raise _Refused('too many color changes this minute')
+            raise _Refused('too many color changes this minute', 'rate_limit')
         self.user_last = {u: t for u, t in self.user_last.items() if now - t < cfg.user_cooldown}
         self.user_last[user] = self.last = now
         self.recent.append(now)
