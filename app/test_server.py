@@ -55,7 +55,17 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(request(self.url + 'colors?target=soh', {'kokiri': '#010203'})[0], 200)
         self.assertEqual(request(self.url + 'restore?target=soh', {})[0], 200)
         self.assertEqual(request(self.url + 'nope')[0], 404)
-        self.assertEqual(request(self.url + 'nope', {})[0], 404)
+        self.assertEqual(request(self.url + 'nope', b'')[0], 404)
+
+    def test_colors_reach_the_shared_state(self):
+        seen = []
+        self.bridge.state.subscribe(seen.append)
+        request(self.url + 'colors?target=soh', {'goron': '#AABBCC'})
+        want = {'target': 'soh', 'colors': {'goron': 'aabbcc'}}
+        self.assertEqual((self.bridge.state.snapshot(), seen), (want, [want]))
+        self.assertEqual(self.get_json('state'), {'target': 'soh', 'colors': {'goron': '#aabbcc'}})
+        self.bridge.core.restore('soh')
+        self.assertEqual(self.get_json('state')['colors'], {})
 
     def test_get_settings(self):
         self.assertEqual(self.get_json('settings'),
@@ -73,11 +83,7 @@ class ServerTests(unittest.TestCase):
     def test_post_invalid_saves_nothing(self):
         for bad in ({'http_port': 'x'}, {'game_target': 'soh', 'retroarch': 'bad'}, {'nope': 1},
                     b'{not json', b'[1]', b'', b'{"a":"' + b'x' * 5000 + b'"}'):
-            try:
-                code = request(self.url + 'settings', bad)[0]
-            except (ConnectionError, urllib.error.URLError):    # refused before the big body was read
-                code = 400
-            self.assertEqual(code, 400, bad)
+            self.assertEqual(request(self.url + 'settings', bad)[0], 400, bad)
         self.assertEqual(settings.load(self.path), self.config)
 
     def test_only_the_apps_own_page_may_use_settings(self):

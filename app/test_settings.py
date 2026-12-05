@@ -1,7 +1,8 @@
 import json, sys, tempfile, unittest
 from pathlib import Path
 
-from app import settings, server
+import bridge
+from app import settings
 
 
 class SettingsTests(unittest.TestCase):
@@ -12,7 +13,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_defaults_match_the_core(self):
         self.assertEqual(settings.DEFAULTS, {'game_target': 'retroarch', 'http_port': 8814,
-                                             'sail_port': server.core.SAIL_PORT, 'retroarch': '127.0.0.1:55355'})
+                                             'sail_port': bridge.outputs.SAIL_PORT, 'retroarch': '127.0.0.1:55355'})
 
     def test_missing_file(self):
         self.assertEqual(settings.load(self.path), settings.DEFAULTS)

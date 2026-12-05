@@ -1,24 +1,22 @@
-"""The bridge core (tools/live_bridge.py, imported unchanged) run in-process, plus the app's own routes."""
+"""The bridge core (the bridge/ package, used unchanged) run in-process, plus the app's own routes."""
 import json, os, socket, sys, threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import bridge
 from app import settings
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
-import live_bridge as core
 
 HOST = '127.0.0.1'
 PAGE = Path(__file__).resolve().parent / 'ui' / 'index.html'
 LOCAL_NAMES = ('127.0.0.1', 'localhost')
 
 
-def make_app_handler(ra, sail, path, active):
+def make_app_handler(core, path, active):
     """The core handler with GET / and GET/POST /settings added; every other request goes to the core."""
     lock = threading.Lock()
 
-    class H(core.make_handler(ra, sail)):
+    class H(bridge.http_api.make_handler(core.ra, core.sail, core)):
         def _reply(self, code, body, kind='application/json'):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
@@ -56,15 +54,20 @@ def make_app_handler(ra, sail, path, active):
         def do_POST(self):
             if urlparse(self.path).path != '/settings':
                 return super().do_POST()
+            # Read the body before any refusal: closing with it unread resets the connection on Windows.
+            try:
+                n = int(self.headers.get('Content-Length', ''))
+            except ValueError:
+                n = -1
+            raw = self.rfile.read(min(n, 65536)) if n > 0 else b''
             if not self._own_request():
                 return self._reply(403, {'error': 'not allowed'})
             if self.headers.get_content_type() != 'application/json':
                 return self._reply(415, {'error': 'send application/json'})
             try:
-                n = int(self.headers.get('Content-Length', ''))
                 if not 0 < n <= 4096:
                     raise ValueError
-                data = json.loads(self.rfile.read(n))
+                data = json.loads(raw)
                 if not isinstance(data, dict):
                     raise ValueError
             except (ValueError, RecursionError):
@@ -88,21 +91,25 @@ class HTTPServer(ThreadingHTTPServer):
 
 
 class Bridge:
-    """HTTP server + Sail + RetroArch client, as tools/live_bridge.py main() sets them up."""
+    """HTTP server + Sail + RetroArch client, as tools/live_bridge.py main() sets them up.
+
+    `core` and `state` are the shared bridge.Core and bridge.state.State, for other parts of the app."""
 
     def __init__(self, config, path=None):
         """Raises OSError if the HTTP port is not available. A busy Sail port only turns Sail off."""
         host, port = settings.split_hostport(config['retroarch'])
-        self.ra = core.RetroArch(host, port)
+        self.ra = bridge.outputs.RetroArch(host, port)
         self.sail = None
         if config['sail_port']:
             try:
-                self.sail = core.Sail(HOST, config['sail_port'])
+                self.sail = bridge.outputs.Sail(HOST, config['sail_port'])
             except OSError as e:
                 print('Sail port %d not available (%s): Ship of Harkinian live update is off'
                       % (config['sail_port'], e), file=sys.stderr)
+        self.state = bridge.state.State()
+        self.core = bridge.Core(self.ra, self.sail, self.state)
         try:
-            handler = make_app_handler(self.ra, self.sail, path or settings.settings_path(), dict(config))
+            handler = make_app_handler(self.core, path or settings.settings_path(), dict(config))
             self.http = HTTPServer((HOST, config['http_port']), handler)
         except OSError:
             self._close_sail()
