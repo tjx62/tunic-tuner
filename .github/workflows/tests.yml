@@ -36,3 +36,4 @@ jobs:
       - run: node tools/test_cosmetics.cjs
       - run: node app/ui/test_logic.cjs
       - run: node tools/test_picker_link.cjs
+      - run: node tools/test_chat.cjs

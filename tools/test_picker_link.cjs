@@ -21,11 +21,13 @@ function page(reply, target) {
     window: { TunicExport: { tunicHexes: () => ({}) }, tunicColors: el() },
     document: { getElementById: (id) => els[id] },
     localStorage: { getItem: () => null, setItem() {} },
-    fetch: async () => {
+    fetch: async (url) => {
+      if (url.endsWith('/state')) throw new TypeError('not under test');
       if (!state.reply) throw new TypeError('Failed to fetch');
       return { ok: true, json: async () => state.reply };
     },
-    setTimeout: (f) => { state.next = f; return 1; }, clearTimeout() {},
+    // keep the status poll's timer, not the color follower's
+    setTimeout: (f) => { if (f.name === 'poll') state.next = f; return 1; }, clearTimeout() {},
   });
   const settle = () => new Promise((r) => setImmediate(r));
   return {
