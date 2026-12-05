@@ -10,7 +10,7 @@ From the repo root, Python 3.9+:
 
 Without a tray (nothing to install): `python app/bridge_app.py --no-tray`, Ctrl+C to stop.
 
-The page is at `http://127.0.0.1:8814/`, next to the bridge's `/status`, `/state`, `/colors` and `/restore`. The tray menu has **Open** and **Quit**. Starting it a second time opens the running app's page and exits. Stop `tools/live_bridge.py` first: both use the same ports.
+The settings page is at `http://127.0.0.1:8814/` (game target and its connection, picker link, Sail port, RetroArch address, live log), next to the bridge's `/status`, `/state`, `/colors` and `/restore`. The tray menu has **Open** and **Quit**. Starting it a second time opens the running app's page and exits. Stop `tools/live_bridge.py` first: both use the same ports.
 
 On Linux the tray needs a desktop with a system tray (see the pystray docs for its backends).
 
@@ -26,5 +26,7 @@ Stored in `%APPDATA%\TunicBridge\settings.json` (Windows) or `$XDG_CONFIG_HOME/t
 
 `GET /settings` returns `{settings, defaults, restart_required}`. `POST /settings` (JSON, any subset of the keys) saves them; one bad value rejects the whole request. Port and address changes apply after a restart. Only the app's own page may call it.
 
+`GET /log` (app's own page only) returns `{lines: [{time, text}], link: {origin, seen_ago}}`: the last 200 log lines, kept in memory, and when a picker page last called the bridge. Other parts of the app add lines with `Bridge.log.add(text)`.
+
 ## Tests
-`python -m unittest discover -s . -p 'test_*.py'` from the repo root (no display or extra packages needed).
+`python -m unittest discover -s . -p 'test_*.py'` from the repo root (no display or extra packages needed), and `node app/ui/test_logic.cjs` for the page logic.
