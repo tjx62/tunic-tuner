@@ -1,0 +1,98 @@
+"""Twitch chat -> rules -> game: what the command line, the HTTP API and the app share."""
+import json, os, sys, threading
+
+from .chat_rules import ChatRules, Config, ConfigError
+from .twitch_auth import CLIENT_ID, AuthError, TokenStore, TwitchAuth, default_config_dir, write_private_json
+from .twitch_chat import TwitchChat
+
+# The game's own NTSC-U 1.2 tunic colors: RetroArch has no "restore", so reset writes these.
+VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
+
+
+class TwitchService:
+    """Chat settings live in <config_dir>/chat.json, the sign-in in <config_dir>/twitch_token.json."""
+
+    def __init__(self, core, config_dir=None, client_id=CLIENT_ID, channel=None, auth=None, chat=None):
+        self.core = core
+        config_dir = config_dir or default_config_dir()
+        self.config_path = os.path.join(config_dir, 'chat.json')
+        self.auth = auth or TwitchAuth(TokenStore(os.path.join(config_dir, 'twitch_token.json')), client_id)
+        self.rules = ChatRules(self._load_config())
+        self.config_lock = threading.Lock()
+        self.chat = chat or TwitchChat(self.auth, self.handle, channel)
+
+    def _load_config(self):
+        try:
+            with open(self.config_path, encoding='utf-8') as f:
+                return Config.from_dict(json.load(f))
+        except FileNotFoundError:
+            return Config()
+        except (OSError, ValueError, TypeError, OverflowError) as e:
+            # the streamer's limits are unknown, so don't let chat in on the (looser) defaults
+            print('Chat settings %s are unreadable (%s): chat control is off' % (self.config_path, e),
+                  file=sys.stderr)
+            return Config(enabled=False)
+
+    def set_config(self, data):
+        """Replaces the rules (left-out settings take their defaults). Raises ConfigError / OSError."""
+        try:
+            config = Config.from_dict(data)
+        except ConfigError:
+            raise
+        except (ValueError, TypeError, OverflowError):
+            raise ConfigError('bad setting value')
+        with self.config_lock:
+            write_private_json(self.config_path, config.to_dict())
+            self.rules.configure(config)
+        return config
+
+    def live_target(self):
+        """The game colors go to now: the last one used if still there, else whichever answers. None = no game."""
+        core = self.core
+        reachable = {'soh': lambda: bool(core.sail and core.sail.connected()),
+                     'retroarch': lambda: core.ra.status() is not None}
+        last = core.state.snapshot()['target']
+        for target in sorted(reachable, key=lambda t: t != last):   # stable: soh first when there is no last
+            if reachable[target]():
+                return target
+        return None
+
+    def handle(self, message):
+        """One chat message: the rules decide, an accepted command goes to the game."""
+        found = []
+
+        def unavailable():
+            found.append(self.live_target())
+            return None if found[0] else 'no game is connected'
+
+        action = self.rules.handle(message, unavailable=unavailable)
+        if action.kind == 'set':
+            self.core.apply(action.colors, found[0])
+        elif action.kind == 'reset':
+            if found[0] == 'soh':
+                self.core.restore('soh')
+            else:
+                self.core.apply(dict(VANILLA), found[0])
+        return action
+
+    def status(self):
+        chat = self.chat.status()
+        signed_in = self.auth.signed_in()
+        return {'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],
+                'connected': chat['connected'], 'running': chat['running'],
+                'last_error': chat['last_error'] or self.auth.error, 'pending': self.auth.pending()}
+
+    def login(self):
+        return self.auth.start_login()
+
+    def logout(self):
+        self.chat.disconnect()
+        self.auth.logout()
+
+    def connect(self):
+        if not self.auth.signed_in():
+            raise AuthError('not signed in')
+        self.chat.connect()
+
+    def disconnect(self):
+        self.chat.disconnect()
