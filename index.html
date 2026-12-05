@@ -412,7 +412,10 @@
     g.putImageData(img,0,0);
   })();
 
+  var wheelV=null; // brightness the wheel was last drawn at: hue/saturation moves don't change it
   function renderWheel(){
+    if(wheelV===state.v) return;
+    wheelV=state.v;
     ctx.globalCompositeOperation='source-over';
     ctx.clearRect(0,0,SIZE,SIZE);
     ctx.drawImage(base,0,0);
@@ -474,12 +477,17 @@
     if(window.__tunicApply) window.__tunicApply(hexG);
     if(document.activeElement!==hexInput) hexInput.value=hexD;
   }
-  function refresh(commit){ renderWheel(); moveDot(); apply(commit!==false); }
+  function refresh(commit){ cancelPick(); renderWheel(); moveDot(); apply(commit!==false); }
+  /* wheel drags: the dot moves on every event, the rest at most once per frame */
+  var pickFrame=0;
+  function cancelPick(){ if(pickFrame){cancelAnimationFrame(pickFrame); pickFrame=0;} }
+  function queuePick(){ if(!pickFrame) pickFrame=requestAnimationFrame(function(){pickFrame=0; apply(true);}); }
+  function flushPick(){ if(pickFrame){cancelPick(); apply(true);} }
   var slotsEl=document.getElementById('slots'), slotBtns={};
   SLOTS.forEach(function(k){
     var b=document.createElement('button'); b.type='button'; b.className='slot';
     b.innerHTML='<span class="sw"></span><span>'+k.charAt(0).toUpperCase()+k.slice(1)+'</span><code></code>';
-    b.addEventListener('click',function(){selSlot=k;loadCurrent();});
+    b.addEventListener('click',function(){flushPick();selSlot=k;loadCurrent();});
     slotsEl.appendChild(b); slotBtns[k]=b;
   });
   function paintSlots(){
@@ -492,6 +500,7 @@
   }
   /* put the selected target's color into the picker without rewriting it */
   function loadCurrent(){
+    cancelPick();
     var rgb=parseHex(curHex()), hsv=rgbToHsv(rgb[0],rgb[1],rgb[2]);
     state.h=hsv[0]; state.s=hsv[1]; state.v=hsv[2]; valInput.value=Math.round(state.v*100);
     hexrow.classList.remove('err');
@@ -500,7 +509,7 @@
     paintSlots(); emitColors();
   }
   Array.prototype.forEach.call(document.querySelectorAll('input[name=tmode]'),function(r){
-    r.addEventListener('change',function(){ if(r.checked){tmode=r.value;loadCurrent();} });
+    r.addEventListener('change',function(){ if(r.checked){flushPick();tmode=r.value;loadCurrent();} });
   });
   function paintVersionUI(){
     VERS.forEach(function(v){
@@ -541,12 +550,12 @@
     var dist=Math.sqrt(x*x+y*y);
     state.h=Math.atan2(y,x)*180/Math.PI+360; if(state.h>=360) state.h-=360;
     state.s=Math.min(1,dist/RAD);
-    refresh();
+    moveDot(); queuePick();
   }
   cvs.addEventListener('pointerdown',function(e){dragging=true;cvs.setPointerCapture(e.pointerId);pick(e);});
   cvs.addEventListener('pointermove',function(e){if(dragging)pick(e);});
-  cvs.addEventListener('pointerup',function(){dragging=false;});
-  cvs.addEventListener('pointercancel',function(){dragging=false;});
+  cvs.addEventListener('pointerup',function(){dragging=false;flushPick();});
+  cvs.addEventListener('pointercancel',function(){dragging=false;flushPick();});
 
   valInput.addEventListener('input',function(){state.v=valInput.value/100;refresh();});
 
