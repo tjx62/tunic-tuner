@@ -18,13 +18,17 @@ HTTP API (CORS only for pages served from localhost / 127.0.0.1):
   POST /restore?target=soh -> vanilla tunic colors again (Changed 0)
   GET  /state    -> {"target": "retroarch"|"soh"|null, "colors": {"kokiri": "#rrggbb", ...}}  (last colors applied)
 
+Twitch chat (!tunic commands; sign-in and routes in the README's "Twitch chat" section):
+  GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
+
 The code is in the bridge/ package at the repo root; this file is its command line.
 """
 import argparse, os, sys
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo root, for bridge/
-from bridge import BASE, SAIL_PORT, TUNICS, RetroArch, Sail, make_handler   # noqa: E402 (BASE, TUNICS: tests)
+from bridge import BASE, SAIL_PORT, TUNICS, Core, RetroArch, Sail, TwitchService, clean_channel, make_handler   # noqa: E402 (BASE, TUNICS: tests)
+from bridge.twitch_auth import CLIENT_ID   # noqa: E402
 
 
 def main():
@@ -33,7 +37,16 @@ def main():
     p.add_argument('--bind', default='127.0.0.1', help='address to listen on (default 127.0.0.1)')
     p.add_argument('--retroarch', default='127.0.0.1:55355', help='RetroArch network command host:port')
     p.add_argument('--sail-port', type=int, default=SAIL_PORT, help='TCP port Ship of Harkinian connects to (default 43384; 0 = off)')
+    p.add_argument('--twitch', action='store_true', help='read Twitch chat from the start (needs an earlier sign-in)')
+    p.add_argument('--twitch-channel', help="channel whose chat to read (default: the signed-in account's)")
+    p.add_argument('--twitch-client-id', default=CLIENT_ID, help='Client ID of your own Twitch app (public client)')
+    p.add_argument('--config-dir', help='folder for the Twitch sign-in and chat settings '
+                   '(default: %%APPDATA%%\\tunic-picker-bridge or ~/.config/tunic-picker-bridge)')
     a = p.parse_args()
+    try:
+        channel = clean_channel(a.twitch_channel)
+    except ValueError as e:
+        p.error(str(e))
     host, _, port = a.retroarch.partition(':')
     ra = RetroArch(host or '127.0.0.1', int(port or 55355))
     sail = None
@@ -42,10 +55,18 @@ def main():
             sail = Sail(a.bind, a.sail_port)
         except OSError as e:
             print('Sail port %d not available (%s): Ship of Harkinian live update is off' % (a.sail_port, e), file=sys.stderr)
-    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, sail))
+    core = Core(ra, sail)
+    twitch = TwitchService(core, config_dir=a.config_dir, client_id=a.twitch_client_id, channel=channel)
+    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, sail, core=core, twitch=twitch))
     print('Tunic Tint bridge on http://%s:%d -> RetroArch %s:%d (Ctrl+C to stop)' % (a.bind, a.port, ra.addr[0], ra.addr[1]))
     if sail:
         print('Waiting for Ship of Harkinian (Sail) on %s:%d' % (a.bind, sail.port))
+    if a.twitch:
+        if twitch.auth.signed_in():
+            twitch.connect()
+            print('Reading Twitch chat of #%s' % twitch.status()['channel'])
+        else:
+            print('Twitch: not signed in yet. Start the sign-in with POST /twitch/login (see the README).')
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

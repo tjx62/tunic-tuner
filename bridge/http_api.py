@@ -1,19 +1,27 @@
 """The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
 
   GET  /status, GET /state, POST /colors?target=retroarch|soh, POST /restore?target=soh
+  With a TwitchService:
+  GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
 """
 import json, re
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
+from .chat_rules import ConfigError
 from .colors import parse_body
 from .core import Core
+from .twitch_auth import AuthError
 
 ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
 
 
-def make_handler(ra, sail=None, core=None):
-    """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app)."""
+TWITCH_POSTS = ('/twitch/login', '/twitch/logout', '/twitch/connect', '/twitch/disconnect')
+
+
+def make_handler(ra, sail=None, core=None, twitch=None):
+    """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app).
+    `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes."""
     core = core or Core(ra, sail)
     ra, sail = core.ra, core.sail
 
@@ -50,14 +58,62 @@ def make_handler(ra, sail=None, core=None):
                 self.send_response(403); self.end_headers(); return
             self.send_response(204)
             self._cors()
-            self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
             self.send_header('Access-Control-Allow-Headers', 'Content-Type')
             self.send_header('Access-Control-Allow-Private-Network', 'true')
             self.send_header('Access-Control-Max-Age', '600')
             self.end_headers()
 
+        def _foreign(self):
+            """Another site's page: refuse before doing anything."""
+            o = self.headers.get('Origin')
+            return o is not None and not ORIGIN.match(o)
+
+        def _twitch_get(self, path):
+            if self._foreign():
+                return self._send(403, {})
+            if path == '/twitch/status':
+                return self._send(200, twitch.status())
+            if path == '/chat/config':
+                return self._send(200, twitch.rules.config.to_dict())
+            self._send(200, {'recent': twitch.rules.log()})
+
+        def _twitch_post(self, path):
+            if self._foreign():
+                return self._send(403, {'error': 'origin not allowed'})
+            try:
+                if path == '/twitch/login':
+                    return self._send(200, twitch.login())
+                getattr(twitch, path.rsplit('/', 1)[1])()
+            except AuthError as e:
+                return self._send(409 if path == '/twitch/connect' else 502, {'error': str(e)})
+            except OSError:
+                return self._send(502, {'error': 'could not reach Twitch' if path == '/twitch/login'
+                                        else 'could not update the saved sign-in'})
+            self._send(200, {'ok': True})
+
+        def do_PUT(self):
+            if not twitch or urlparse(self.path).path != '/chat/config':
+                return self._send(404, {'error': 'not found'})
+            if self._foreign():
+                return self._send(403, {'error': 'origin not allowed'})
+            try:
+                n = int(self.headers.get('Content-Length', '0'))
+                if not 0 <= n <= 65536:
+                    return self._send(400, {'error': 'settings too large'})
+                config = twitch.set_config(json.loads(self.rfile.read(n)))
+            except ConfigError as e:
+                return self._send(400, {'error': str(e)})
+            except (ValueError, RecursionError):
+                return self._send(400, {'error': 'expected a JSON object of chat settings'})
+            except OSError:
+                return self._send(500, {'error': 'could not save the settings'})
+            self._send(200, config.to_dict())
+
         def do_GET(self):
             path = urlparse(self.path).path
+            if twitch and path in ('/twitch/status', '/chat/config', '/chat/recent'):
+                return self._twitch_get(path)
             if path not in ('/status', '/state'):
                 return self._send(404, {'error': 'not found'})
             if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
@@ -71,6 +127,8 @@ def make_handler(ra, sail=None, core=None):
 
         def do_POST(self):
             u = urlparse(self.path)
+            if twitch and u.path in TWITCH_POSTS:
+                return self._twitch_post(u.path)
             if u.path not in ('/colors', '/restore'):
                 return self._send(404, {'error': 'not found'})
             target = (parse_qs(u.query).get('target') or ['retroarch'])[0]

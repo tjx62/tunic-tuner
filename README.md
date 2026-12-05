@@ -36,9 +36,32 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 - SoH gets the exact picker hex: it renders the tunic's color directly, so none of the N64 conversion is needed.
 - **Docker setup** (compose project `tunic-picker`, app on `http://localhost:8812`): the bridge is *not* in the container. The game runs on the Windows host, so run the bridge on the Windows host too (`python tools/live_bridge.py`); your browser reaches it at `http://127.0.0.1:8814` and SoH connects to `127.0.0.1:43384`, both on the same host. If the game runs in WSL or another machine, start the bridge with `--bind 0.0.0.0` and point SoH's Sail host (`gRemote.Sail.Host`) at the bridge machine.
 
-## Chat commands (rules engine; Twitch not connected yet)
+## Twitch chat
 
-`bridge/chat_rules.py` turns chat messages into color changes. Nothing reads a chat yet, so these commands do nothing in a stream until the Twitch input is added.
+Viewers change the tunic colors from your Twitch chat. The bridge only reads chat (scope `chat:read`); it never posts. The picker has no Twitch panel yet, so you set it up with the commands below (on Windows PowerShell type `curl.exe`).
+
+1. Start the bridge: `python tools/live_bridge.py`
+2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
+3. Check `curl http://127.0.0.1:8814/twitch/status` shows `"signed_in": true`, then `curl -X POST http://127.0.0.1:8814/twitch/connect`. `"connected": true` means chat is being read.
+4. Next time, `python tools/live_bridge.py --twitch` connects at start.
+
+Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
+
+**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch. With no game connected, commands are ignored (and start no cooldown). The picker does not yet follow colors chosen by chat, and dragging it while Live replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors.
+
+**Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in (readable only by you where the system supports file modes; keep it private) and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
+
+| HTTP route | What it does |
+| --- | --- |
+| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits) |
+| `POST /twitch/login` | Starts a sign-in: `user_code`, `verification_uri`, `expires_in` |
+| `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat |
+| `GET /chat/config`, `PUT /chat/config` | Read or replace the settings below (left-out settings go back to their defaults) |
+| `GET /chat/recent` | The latest commands and what happened to each |
+
+Turn chat control off and keep the other settings by sending the whole object from `GET /chat/config` back with `"enabled": false`, or use `/twitch/disconnect`.
+
+### Commands and rules
 
 | Command | What it does |
 | --- | --- |
@@ -64,9 +87,12 @@ Settings (`Config`, saved as JSON; any subset may be given):
 | `blocked_colors` | `[]` | Hex or names that are refused (exact color only) |
 | `min_luminance` | `0` | Refuse colors darker than this, 0 to 1 (`0` = off; pure blue is about 0.07, navy 0.04) |
 | `names` | `{}` | Extra color names, e.g. `{"hylia": "#1e90ff"}`; may override a built-in |
-| `log_size` | `50` | Recent commands kept (who, what, result) |
+| `log_size` | `50` | Recent commands kept (who, what, result), up to 1000 |
 
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
+
+## Tests
+GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover` and `node tools/test_cosmetics.cjs`. The top of the workflow says where new tests go.
 
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
@@ -77,7 +103,7 @@ Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's 
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
 - `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail), `chat_rules.py` (chat commands and their rules), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers
 
