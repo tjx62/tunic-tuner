@@ -14,3 +14,4 @@
 - `TUNIC_MATS` in `app3d.js` lists exactly which materials the picker tints (tunic + hat only). Hair, collar, belt, boots and skin keep their colors; don't add them.
 - Save screenshots in your worktree (untracked) or your scratchpad, nowhere else. Don't commit them.
 - Emulator testing: RetroArch + Mupen64Plus-Next runs in WSL via WSLg; force X11 (`env -u WAYLAND_DISPLAY`, `video_context_driver = "x"`). Setup scripts are in the TP-35 proof artifact. The core's memory is word-swapped: the N64 byte at `a` is at `a ^ 3` in READ/WRITE_CORE_MEMORY. If port 8813 is taken, serve on another port.
+- Docker here is Docker Engine inside WSL Ubuntu; Windows programs can reach container ports published on 127.0.0.1.
