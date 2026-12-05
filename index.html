@@ -184,7 +184,7 @@
   .checks label{display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer}
   .checks input{width:18px;height:18px;accent-color:var(--gold);margin:0}
   .checks legend{color:var(--muted);font-size:12px;padding:0}
-  #chatErr,#chatSaved.bad{color:#e0a040}
+  #chatErr,#chatReply.bad,#chatSaved.bad{color:#e0a040}
   #chatForm .btnrow{align-items:center}
   #chatLog{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
   #chatLog li{border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
@@ -312,6 +312,7 @@
           <button type="button" class="act" data-chat="disconnect">Disconnect</button>
           <button type="button" class="act" data-chat="logout">Sign out</button>
         </div>
+        <p id="chatReply" role="status" hidden></p>
         <p id="chatErr" role="alert" hidden></p>
         <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>— viewers type <code id="chatCmd">!tunic red</code></span></label>
         <details id="chatRules">
@@ -331,6 +332,13 @@
             <div class="checks">
               <label><input type="checkbox" name="mods_only"> Mods only</label>
               <label><input type="checkbox" name="block_dark"> Block too-dark colors</label>
+            </div>
+            <div id="chatReplies">
+              <fieldset class="checks"><legend>Replies in chat</legend>
+                <label><input type="checkbox" name="reply_on_errors"> When a command is refused</label>
+                <label><input type="checkbox" name="reply_on_success"> When it works</label>
+              </fieldset>
+              <fieldset class="checks" id="chatKinds"><legend>Which refusals get a reply</legend></fieldset>
             </div>
             <div class="btnrow">
               <button type="submit" class="act gold" disabled>Save rules</button>

@@ -6,6 +6,12 @@
   var on = $('liveOn'), urlEl = $('liveUrl'), box = $('chat'), form = $('chatForm'), enabled = $('chatEnabled');
   var save = form.querySelector('button[type=submit]');
   var POLL_MS = 2000, run = 0, timer = null;
+  C.REPLY_KINDS.forEach(function (k) {
+    var label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.name = 'reply_' + k[0];
+    label.appendChild(box); label.appendChild(document.createTextNode(' ' + k[1]));
+    $('chatKinds').appendChild(label);
+  });
   var config = null, dirty = false, saving = false, logKey = '';
   var PATHS = { login: '/twitch/login', cancel: '/twitch/logout', logout: '/twitch/logout',
                 connect: '/twitch/connect', disconnect: '/twitch/disconnect' };
@@ -31,6 +37,9 @@
     $('chatBody').hidden = !status;
     $('chatWho').textContent = v.who; $('chatWho').hidden = !v.who;
     $('chatCode').hidden = !v.code;
+    var r = $('chatReply'), rt = v.reply ? v.reply.text : '';
+    if (r.textContent !== rt) r.textContent = rt;
+    r.hidden = !v.reply; r.className = v.reply && v.reply.bad ? 'bad' : 'xsub';
     if (v.code) {
       $('chatUserCode').textContent = v.code.code;
       var a = $('chatLink');
@@ -50,13 +59,19 @@
     });
     el.mods_only.checked = f.mods_only; el.block_dark.checked = f.block_dark;
     C.TUNICS.forEach(function (t) { el[t].checked = f.tunics[t]; });
+    $('chatReplies').hidden = !c.reply_kinds;
+    el.reply_on_errors.checked = f.reply_on_errors; el.reply_on_success.checked = f.reply_on_success;
+    C.REPLY_KINDS.forEach(function (k) { el['reply_' + k[0]].checked = f.kinds[k[0]]; });
     save.disabled = false;
   }
 
   function readForm() {
     var el = form.elements, tunics = {};
     C.TUNICS.forEach(function (t) { tunics[t] = el[t].checked; });
-    return { prefix: el.prefix.value, mods_only: el.mods_only.checked, user_cooldown: el.user_cooldown.value,
+    var kinds = {};
+    C.REPLY_KINDS.forEach(function (k) { kinds[k[0]] = el['reply_' + k[0]].checked; });
+    return { reply_on_errors: el.reply_on_errors.checked, reply_on_success: el.reply_on_success.checked, kinds: kinds,
+             prefix: el.prefix.value, mods_only: el.mods_only.checked, user_cooldown: el.user_cooldown.value,
              global_cooldown: el.global_cooldown.value, max_per_minute: el.max_per_minute.value,
              tunics: tunics, block_dark: el.block_dark.checked };
   }

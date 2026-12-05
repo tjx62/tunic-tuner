@@ -1,18 +1,20 @@
 """Twitch chat -> rules -> game: what the command line, the HTTP API and the app share."""
-import json, os, sys, threading
+import json, os, sys, threading, time
 
 from .chat_rules import ChatRules, Config, ConfigError
+from .replies import ReplyGate, compose
 from .twitch_auth import CLIENT_ID, AuthError, TokenStore, TwitchAuth, default_config_dir, write_private_json
 from .twitch_chat import TwitchChat
 
 # The game's own NTSC-U 1.2 tunic colors: RetroArch has no "restore", so reset writes these.
+SIGN_IN_AGAIN = 'Sign in again to let the bridge reply in chat'
 VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
 
 
 class TwitchService:
     """Chat settings live in <config_dir>/chat.json, the sign-in in <config_dir>/twitch_token.json."""
 
-    def __init__(self, core, config_dir=None, client_id=CLIENT_ID, channel=None, auth=None, chat=None):
+    def __init__(self, core, config_dir=None, client_id=CLIENT_ID, channel=None, auth=None, chat=None, clock=time.monotonic):
         self.core = core
         config_dir = config_dir or default_config_dir()
         self.config_path = os.path.join(config_dir, 'chat.json')
@@ -20,6 +22,14 @@ class TwitchService:
         self.rules = ChatRules(self._load_config())
         self.config_lock = threading.Lock()
         self.chat = chat or TwitchChat(self.auth, self.handle, channel)
+        self.gate = ReplyGate(clock)
+        self.auth.on_login = self._signed_in_again
+
+    def _signed_in_again(self):
+        """A new sign-in while chat is being read: reconnect, so the connection gets its permissions."""
+        if self.chat.status()['running']:
+            self.chat.disconnect()
+            self.chat.connect()
 
     def _load_config(self):
         try:
@@ -73,12 +83,26 @@ class TwitchService:
                 self.core.restore('soh')
             else:
                 self.core.apply(dict(VANILLA), found[0])
+        self.reply(message, action)
         return action
+
+    def reply(self, message, action):
+        """Answers in chat, if the settings, the sign-in and the send limits allow."""
+        config = self.rules.config
+        # the bridge posts as the signed-in account: skip only its own replies, so the streamer is answered too
+        if message.user == (self.auth.login_name() or '').lower() and self.gate.is_ours(message.text):
+            return
+        text = compose(action, message, config)
+        if text and self.chat.can_post() and self.gate.allow(message.user, text, config.reply_user_cooldown):
+            self.chat.say(text, message.id)
 
     def status(self):
         chat = self.chat.status()
         signed_in = self.auth.signed_in()
-        return {'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],
+        can_reply = self.auth.can_post() if signed_in else None
+        return {'can_reply': can_reply, 'reply_notice': SIGN_IN_AGAIN if can_reply is False else None,
+                'last_send_error': self.chat.send_error,
+                'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],
                 'connected': chat['connected'], 'running': chat['running'],
                 'last_error': chat['last_error'] or self.auth.error, 'pending': self.auth.pending()}
 

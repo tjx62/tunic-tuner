@@ -38,7 +38,7 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 
 ## Twitch chat
 
-Viewers change the tunic colors from your Twitch chat. The bridge only reads chat (scope `chat:read`); it never posts. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
 1. Start the bridge: `python tools/live_bridge.py`
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
@@ -53,7 +53,7 @@ Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`
 
 | HTTP route | What it does |
 | --- | --- |
-| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits) |
+| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits), `can_reply`, `reply_notice`, `last_send_error` |
 | `POST /twitch/login` | Starts a sign-in: `user_code`, `verification_uri`, `expires_in` |
 | `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat |
 | `GET /chat/config`, `PUT /chat/config` | Read or replace the settings below (left-out settings go back to their defaults) |
@@ -88,8 +88,15 @@ Settings (`Config`, saved as JSON; any subset may be given):
 | `min_luminance` | `0` | Refuse colors darker than this, 0 to 1 (`0` = off; pure blue is about 0.07, navy 0.04) |
 | `names` | `{}` | Extra color names, e.g. `{"hylia": "#1e90ff"}`; may override a built-in |
 | `log_size` | `50` | Recent commands kept (who, what, result), up to 1000 |
+| `reply_on_errors` | `true` | Answer in chat when a command is refused |
+| `reply_on_success` | `false` | Answer when it worked |
+| `reply_kinds` | all | Refusals that get a reply: `usage`, `bad_color`, `tunic_not_allowed`, `color_blocked`, `color_too_dark`, `mods_only`, `cooldown`, `global_cooldown`, `rate_limit`, `off`, `no_game` |
+| `reply_user_cooldown` | `30` | Seconds between replies to one viewer |
 
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
+
+### Replies in chat
+The bridge answers as the signed-in account, threaded under the viewer's message, e.g. `@viewer you're on cooldown, try again in 16 s`. A sign-in made before this only allows reading: the panel and `/twitch/status` say **Sign in again to let the bridge reply in chat** (reading keeps working meanwhile). Besides one reply per viewer per `reply_user_cooldown`, there is at most one reply every 2 seconds in all (Twitch allows 20 messages per 30 s); extra replies are dropped, not queued. The wording is in `bridge/replies.py`.
 
 ## Tests
 GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover`, `node tools/test_cosmetics.cjs` and `node tools/test_chat.cjs`. The top of the workflow says where new tests go.

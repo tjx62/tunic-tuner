@@ -3,6 +3,7 @@
 Twitch docs, read 2026-12:
   device flow  https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow
   validate     https://dev.twitch.tv/docs/authentication/validate-tokens/   (on start, then hourly)
+  scopes       https://dev.twitch.tv/docs/authentication/scopes/   (IRC: chat:read to read, chat:edit to send)
   refresh      https://dev.twitch.tv/docs/authentication/refresh-tokens/
                (public clients send no secret; their refresh tokens work once and expire after 30 days)
 
@@ -11,7 +12,8 @@ Network trouble raises OSError; a refused or missing sign-in raises AuthError. N
 import json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 CLIENT_ID = 'pial8t7cv37ylynt64sliv2p3sxv6u'   # the app's public Client ID, not a secret
-SCOPES = 'chat:read'
+SCOPES = 'chat:read chat:edit'
+POST_SCOPE = 'chat:edit'   # sign-ins made before replies existed lack it: they can only read
 DEVICE_URL = 'https://id.twitch.tv/oauth2/device'
 TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 VALIDATE_URL = 'https://id.twitch.tv/oauth2/validate'
@@ -101,6 +103,7 @@ class TwitchAuth:
         self._cancel = threading.Event()
         self._pending = None            # {user_code, verification_uri, expires_in} while a sign-in waits
         self.error = None               # why the last sign-in failed
+        self.on_login = None            # called after a sign-in started by start_login() succeeds
 
     # -- state, no network --
 
@@ -113,6 +116,11 @@ class TwitchAuth:
 
     def login_name(self):
         return (self.tokens() or {}).get('login')
+
+    def can_post(self):
+        """Does the saved sign-in allow sending chat messages? A file without 'scopes' predates chat:edit."""
+        scopes = (self.tokens() or {}).get('scopes')
+        return isinstance(scopes, list) and POST_SCOPE in scopes
 
     def pending(self):
         with self._flow:
@@ -139,9 +147,9 @@ class TwitchAuth:
         return dict(shown)
 
     def _finish_login(self, device, cancel):
-        error = None
+        error, login = None, None
         try:
-            self.poll(device, cancel)
+            login = self.poll(device, cancel)
         except (AuthError, OSError) as e:
             error = str(e)
         except Exception as e:
@@ -149,6 +157,8 @@ class TwitchAuth:
         with self._flow:
             if cancel is self._cancel:
                 self._pending, self.error = None, error
+        if login and self.on_login:
+            self.on_login()
 
     def poll(self, device, cancel=None):
         """Waits until the user enters the code, then saves the token. -> login, or None if cancelled."""
@@ -179,7 +189,7 @@ class TwitchAuth:
                 raise AuthError('the code expired: sign in again')
             raise AuthError('sign-in was refused (%s)' % _why(status, body))
         tokens = self._tokens_from(body)
-        tokens['login'] = self._validate(tokens['access_token'])
+        tokens['login'], tokens['scopes'] = self._validate(tokens['access_token'])
         if not tokens['login']:
             raise AuthError('Twitch did not accept the new token')
         with self.lock:
@@ -197,16 +207,17 @@ class TwitchAuth:
     # -- using the saved token --
 
     def _validate(self, access_token):
-        """-> the login, or None if the token is not valid."""
+        """-> (login, scopes), or (None, []) if the token is not valid."""
         status, body = self.http('GET', VALIDATE_URL, headers={'Authorization': 'OAuth ' + access_token})
         if status == 401:
-            return None
+            return None, []
         if status != 200:
             raise OSError('Twitch token check failed (%s)' % _why(status, body))
         login = body.get('login')
         if body.get('client_id') != self.client_id or not isinstance(login, str) or not login:
-            return None
-        return login
+            return None, []
+        scopes = body.get('scopes')
+        return login, [x for x in scopes if isinstance(x, str)] if isinstance(scopes, list) else []
 
     def session(self):
         """-> (access_token, login), checked with Twitch and refreshed if it no longer works."""
@@ -214,14 +225,14 @@ class TwitchAuth:
             tokens = self.tokens()
             if not tokens:
                 raise AuthError('not signed in')
-            login = self._validate(tokens['access_token'])
+            login, scopes = self._validate(tokens['access_token'])
             if not login:
                 tokens = self._refresh(tokens)
-                login = self._validate(tokens['access_token'])
+                login, scopes = self._validate(tokens['access_token'])
                 if not login:
                     raise AuthError('Twitch rejected the token: sign in again')
-            if tokens.get('login') != login:
-                tokens['login'] = login
+            if tokens.get('login') != login or tokens.get('scopes') != scopes:
+                tokens['login'], tokens['scopes'] = login, scopes
                 self.store.save(tokens)
             return tokens['access_token'], login
 
@@ -244,6 +255,8 @@ class TwitchAuth:
             raise OSError('Twitch token refresh failed (%s)' % _why(status, body))
         new = self._tokens_from(body)
         new['login'] = old.get('login')
+        if 'scopes' in old:
+            new['scopes'] = old['scopes']
         self.store.save(new)      # at once: the old refresh token is spent
         return new
 
