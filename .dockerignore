@@ -17,3 +17,5 @@ yaw*.html
 *_color.png
 *_mask.png
 verify_*.png
+bridge/
+tests/
