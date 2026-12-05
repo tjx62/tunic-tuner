@@ -7,6 +7,7 @@ DEFAULTS = {
     'http_port': 8814,                   # the rest mirror tools/live_bridge.py's CLI defaults
     'sail_port': 43384,                  # 0 = Sail off
     'retroarch': '127.0.0.1:55355',
+    'start_with_os': False,              # start when the user signs in
 }
 TARGETS = ('soh', 'retroarch')
 
@@ -53,6 +54,8 @@ def problem(key, value):
             return None
         except (ValueError, AttributeError):
             return 'must be host:port'
+    if key == 'start_with_os':
+        return None if type(value) is bool else 'must be true or false'
     return 'unknown setting'
 
 

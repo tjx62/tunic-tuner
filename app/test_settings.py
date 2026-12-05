@@ -13,13 +13,13 @@ class SettingsTests(unittest.TestCase):
 
     def test_defaults_match_the_core(self):
         self.assertEqual(settings.DEFAULTS, {'game_target': 'retroarch', 'http_port': 8814,
-                                             'sail_port': bridge.outputs.SAIL_PORT, 'retroarch': '127.0.0.1:55355'})
+                                             'sail_port': bridge.outputs.SAIL_PORT, 'retroarch': '127.0.0.1:55355', 'start_with_os': False})
 
     def test_missing_file(self):
         self.assertEqual(settings.load(self.path), settings.DEFAULTS)
 
     def test_save_load(self):
-        want = {'game_target': 'soh', 'http_port': 9000, 'sail_port': 0, 'retroarch': '10.0.0.2:1234'}
+        want = {'game_target': 'soh', 'http_port': 9000, 'sail_port': 0, 'retroarch': '10.0.0.2:1234', 'start_with_os': True}
         settings.save(want, self.path)
         self.assertEqual(settings.load(self.path), want)
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
@@ -39,7 +39,7 @@ class SettingsTests(unittest.TestCase):
     def test_validation(self):
         for key, value in (('http_port', 0), ('http_port', 65536), ('http_port', '80'), ('sail_port', -1),
                            ('retroarch', ':1'), ('retroarch', 'h:0'), ('retroarch', 'h:x'), ('retroarch', 5),
-                           ('game_target', []), ('nope', 1)):
+                           ('game_target', []), ('start_with_os', 1), ('nope', 1)):
             self.assertIsNotNone(settings.problem(key, value), (key, value))
 
     def test_windows_path(self):

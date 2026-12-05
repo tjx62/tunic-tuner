@@ -8,7 +8,8 @@ import argparse, os, signal, sys, threading, webbrowser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # so `python app/bridge_app.py` finds `app`
-from app import server, settings, single_instance, tray
+from app import autostart, server, settings, single_instance, tray
+from app.version import VERSION
 
 LOG_NAME = 'app.log'
 
@@ -44,8 +45,9 @@ def main(argv=None, opener=webbrowser.open, stop=None):
 
     try:
         config = settings.load(path)
+        auto = autostart.default()
         try:
-            bridge = server.Bridge(config, path)
+            bridge = server.Bridge(config, path, auto)
         except OSError as e:
             print('Port %d not available (%s). Is tools/live_bridge.py already running? Settings: %s'
                   % (config['http_port'], e, path), file=sys.stderr)
@@ -53,19 +55,29 @@ def main(argv=None, opener=webbrowser.open, stop=None):
         try:
             bridge.start()
             instance.publish(bridge.url)
-            print('Tunic Bridge on %s -> RetroArch %s:%d' % (bridge.url, *bridge.ra.addr))
-            if bridge.sail:
-                print('Waiting for Ship of Harkinian (Sail) on %s:%d' % (server.HOST, bridge.sail.port))
-            sys.stdout.flush()
-            return _wait(a.no_tray, bridge.url, opener, stop or threading.Event(), a.quit_file)
+            if not a.quit_file:         # the smoke test leaves the system and GitHub alone
+                try:
+                    autostart.sync(auto, config['start_with_os'])
+                except OSError as e:
+                    bridge.log.add('Could not set up autostart: %s' % e)
+
+            def ready():        # only now can a SIGTERM be answered cleanly, so only now say we are up
+                print('Tunic Bridge on %s -> RetroArch %s:%d (version %s)' % (bridge.url, *bridge.ra.addr, VERSION))
+                if bridge.sail:
+                    print('Waiting for Ship of Harkinian (Sail) on %s:%d' % (server.HOST, bridge.sail.port))
+                sys.stdout.flush()
+                if not a.quit_file:
+                    bridge.updates.check_async()
+
+            return _wait(a.no_tray, bridge.url, opener, stop or threading.Event(), a.quit_file, ready)
         finally:
             bridge.stop()
     finally:
         instance.release()
 
 
-def _wait(no_tray, url, opener, stop, quit_file=None):
-    """Block until Quit, Ctrl+C, SIGTERM or `quit_file` appearing."""
+def _wait(no_tray, url, opener, stop, quit_file=None, ready=lambda: None):
+    """Block until Quit, Ctrl+C, SIGTERM or `quit_file` appearing. `ready` runs once those are listened for."""
     icon = None
     if not no_tray:
         try:
@@ -89,6 +101,7 @@ def _wait(no_tray, url, opener, stop, quit_file=None):
             if quit_file.exists():
                 on_signal()     # again on the next round, in case the icon was not running yet
 
+    ready()
     if quit_file:
         threading.Thread(target=watch, daemon=True).start()
     try:

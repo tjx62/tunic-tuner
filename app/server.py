@@ -5,8 +5,9 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import bridge
-from app import settings
+from app import autostart, settings
 from app.logbuffer import LogBuffer
+from app.update import UpdateChecker
 
 HOST = '127.0.0.1'
 UI = Path(__file__).resolve().parent / 'ui'
@@ -42,12 +43,13 @@ class BrowserLink:
             return {'origin': self.origin, 'seen_ago': round(self.clock() - self.at, 1)}
 
 
-def make_app_handler(core, path, active, log=None, link=None):
-    """The core handler with the settings page, GET/POST /settings and GET /log added; every other request
-    goes to the core."""
+def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None):
+    """The core handler with the settings page, GET/POST /settings, GET /log and GET/POST /update added; every
+    other request goes to the core. `auto` is an app.autostart object (None: not supported here)."""
     lock = threading.Lock()
     log = log or LogBuffer()
     link = link or BrowserLink(log)
+    updates = updates or UpdateChecker()
 
     class H(bridge.http_api.make_handler(core.ra, core.sail, core)):
         def _reply(self, code, body, kind='application/json'):
@@ -71,6 +73,7 @@ def make_app_handler(core, path, active, log=None, link=None):
 
         def _state(self, saved):
             return {'settings': saved, 'defaults': settings.DEFAULTS,
+                    'autostart': {'supported': auto is not None, 'label': getattr(auto, 'label', None)},
                     # the servers read their ports once, at start
                     'restart_required': any(saved[k] != active[k] for k in ('http_port', 'sail_port', 'retroarch'))}
 
@@ -80,6 +83,15 @@ def make_app_handler(core, path, active, log=None, link=None):
                     and bridge.http_api.ORIGIN.match(origin)):
                 link.seen(origin)
 
+        def _autostart(self, on):
+            if auto is None:
+                if on:
+                    raise OSError('not supported on this system')
+            elif on:
+                auto.enable()
+            else:
+                auto.disable()
+
         def log_request(self, code='-', size='-'):
             if self.command == 'POST' and isinstance(code, int) and code >= 400:
                 log.add('Refused POST %s (%d)' % (urlparse(self.path).path[:80], code), key='refused')
@@ -87,7 +99,7 @@ def make_app_handler(core, path, active, log=None, link=None):
         def do_GET(self):
             self._note_picker()
             route = urlparse(self.path).path
-            if route not in FILES and route not in ('/settings', '/log'):
+            if route not in FILES and route not in ('/settings', '/log', '/update'):
                 return super().do_GET()
             if not self._own_request():
                 return self._reply(403, {'error': 'not allowed'})
@@ -96,11 +108,14 @@ def make_app_handler(core, path, active, log=None, link=None):
                 return self._reply(200, (UI / name).read_bytes(), kind)
             if route == '/log':
                 return self._reply(200, {'lines': log.lines(), 'link': link.snapshot()})
+            if route == '/update':
+                return self._reply(200, updates.snapshot())
             self._reply(200, self._state(settings.load(path)))
 
         def do_POST(self):
             self._note_picker()
-            if urlparse(self.path).path != '/settings':
+            route = urlparse(self.path).path
+            if route not in ('/settings', '/update'):
                 return super().do_POST()
             # Read the body before any refusal: closing with it unread resets the connection on Windows.
             try:
@@ -110,6 +125,9 @@ def make_app_handler(core, path, active, log=None, link=None):
             raw = self.rfile.read(min(n, 65536)) if n > 0 else b''
             if not self._own_request():
                 return self._reply(403, {'error': 'not allowed'})
+            if route == '/update':      # the "Check for updates" button
+                checked = updates.check()
+                return self._reply(200, dict(updates.snapshot(), checked=checked))
             if self.headers.get_content_type() != 'application/json':
                 return self._reply(415, {'error': 'send application/json'})
             try:
@@ -126,10 +144,23 @@ def make_app_handler(core, path, active, log=None, link=None):
             with lock:
                 before = settings.load(path)
                 saved = dict(before, **data)
+                # the system first: if it refuses, nothing is saved and the page keeps showing the truth
+                apply = 'start_with_os' in data
+                if apply:
+                    try:
+                        self._autostart(data['start_with_os'])
+                    except OSError as e:
+                        log.add('Could not change autostart: %s' % e)
+                        return self._reply(500, {'error': 'could not change autostart: %s' % e})
                 try:
                     settings.save(saved, path)
                 except OSError as e:
                     log.add('Could not save settings: %s' % e)
+                    if apply and saved['start_with_os'] != before['start_with_os']:
+                        try:
+                            self._autostart(before['start_with_os'])
+                        except OSError:
+                            pass
                     return self._reply(500, {'error': 'could not save: %s' % e})
                 changed = ['%s = %s' % (k, saved[k]) for k in data if saved[k] != before[k]]
                 if changed:
@@ -153,10 +184,12 @@ class HTTPServer(ThreadingHTTPServer):
 class Bridge:
     """HTTP server + Sail + RetroArch client, as tools/live_bridge.py main() sets them up.
 
+    `auto` is app.autostart.default() in the real app; without it the page cannot change autostart.
+
     `core` and `state` are the shared bridge.Core and bridge.state.State, and `log` the LogBuffer the page
     shows, for other parts of the app."""
 
-    def __init__(self, config, path=None):
+    def __init__(self, config, path=None, auto=None, updates=None):
         """Raises OSError if the HTTP port is not available. A busy Sail port only turns Sail off."""
         host, port = settings.split_hostport(config['retroarch'])
         self.ra = bridge.outputs.RetroArch(host, port)
@@ -174,8 +207,10 @@ class Bridge:
         self.core = bridge.Core(self.ra, self.sail, self.state)
         self.state.subscribe(self._log_colors)
         self.link = BrowserLink(self.log)
+        self.updates = updates or UpdateChecker()
         try:
-            handler = make_app_handler(self.core, path or settings.settings_path(), dict(config), self.log, self.link)
+            handler = make_app_handler(self.core, path or settings.settings_path(), dict(config), self.log, self.link,
+                                       auto, self.updates)
             self.http = HTTPServer((HOST, config['http_port']), handler)
         except OSError:
             self._close_sail()

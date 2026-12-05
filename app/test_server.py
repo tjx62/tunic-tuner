@@ -3,6 +3,7 @@ import json, socket, tempfile, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 from app import server, settings
+from app.update import UpdateChecker
 
 
 def free_port():
@@ -26,6 +27,21 @@ def request(url, body=None, headers=None):
             return e.code, e.read()
 
 
+class FakeAutostart:
+    label = 'Fake start'
+    on, error = False, None
+
+    def enable(self):
+        if self.error:
+            raise self.error
+        self.on = True
+
+    def disable(self):
+        if self.error:
+            raise self.error
+        self.on = False
+
+
 class ServerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -34,7 +50,10 @@ class ServerTests(unittest.TestCase):
         self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port(),
                            retroarch='127.0.0.1:%d' % free_port())
         settings.save(self.config, self.path)
-        self.bridge = server.Bridge(self.config, self.path)
+        self.auto = FakeAutostart()
+        self.releases = []
+        self.bridge = server.Bridge(self.config, self.path, self.auto,
+                                    UpdateChecker('1.0.0', lambda: self.releases.pop(0)))
         self.bridge.start()
         self.addCleanup(self.bridge.stop)
         self.url = self.bridge.url
@@ -69,7 +88,8 @@ class ServerTests(unittest.TestCase):
 
     def test_get_settings(self):
         self.assertEqual(self.get_json('settings'),
-                         {'settings': self.config, 'defaults': settings.DEFAULTS, 'restart_required': False})
+                         {'settings': self.config, 'defaults': settings.DEFAULTS, 'restart_required': False,
+                          'autostart': {'supported': True, 'label': 'Fake start'}})
 
     def test_post_valid(self):
         code, body = request(self.url + 'settings', {'game_target': 'soh'})
@@ -95,6 +115,31 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(request(self.url + 'settings', change, {'Content-Type': 'text/plain'})[0], 415)
         self.assertEqual(settings.load(self.path), self.config)
         self.assertEqual(request(self.url + 'settings', change, {'Origin': self.url.rstrip('/')})[0], 200)
+
+    def test_start_with_os(self):
+        for on in (True, False):
+            code, body = request(self.url + 'settings', {'start_with_os': on})
+            self.assertEqual((code, json.loads(body)['restart_required']), (200, False))
+            self.assertEqual((self.auto.on, settings.load(self.path)['start_with_os']), (on, on))
+        self.assertEqual(request(self.url + 'settings', {'start_with_os': 'yes'})[0], 400)
+        self.auto.error = PermissionError('denied')
+        code, body = request(self.url + 'settings', {'start_with_os': True})
+        self.assertEqual(code, 500)
+        self.assertIn('denied', json.loads(body)['error'])
+        self.assertFalse(settings.load(self.path)['start_with_os'])
+
+    def test_update_routes(self):
+        self.assertEqual(self.get_json('update'),
+                         {'current': '1.0.0', 'latest': None, 'available': False, 'url': None})
+        self.releases.append([{'tag_name': 'v1.1.0'}])
+        code, body = request(self.url + 'update', b'')
+        data = json.loads(body)
+        self.assertEqual((code, data['checked'], data['available'], data['latest']), (200, True, True, 'v1.1.0'))
+        code, body = request(self.url + 'update', b'')       # nothing left: the fake fetch fails
+        self.assertEqual((code, json.loads(body)['checked'], json.loads(body)['latest']), (200, False, 'v1.1.0'))
+        for headers in ({'Origin': 'http://localhost:8812'}, {'Host': 'evil.example'}):
+            self.assertEqual(request(self.url + 'update', headers=headers)[0], 403)
+            self.assertEqual(request(self.url + 'update', b'', headers)[0], 403)
 
     def test_stop_frees_both_ports(self):
         game = socket.create_connection(('127.0.0.1', self.config['sail_port']), timeout=5)

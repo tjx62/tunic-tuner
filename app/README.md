@@ -5,6 +5,9 @@ The live bridge (the `bridge/` package, reused unchanged) with a settings page a
 ## Download
 CI (`.github/workflows/bridge-app.yml`) builds `TunicBridge.exe` (Windows) and `TunicBridge-linux-x86_64` as workflow artifacts; `v*` tags attach them to a GitHub release. Double-click the exe: no Python or terminal. On Linux, `chmod +x` it first. The exe is not signed, so Windows may warn before the first run. It has no console: messages go to `app.log` next to the settings file.
 
+## Updates
+On start, and from **Check for updates**, the app asks the GitHub releases API for the newest `v*` release and shows a link when it is newer than `app/version.py`. Failures are silent (GitHub answers only for a public repository, since the app sends no sign-in). To release: change `app/version.py`, then push the matching `v*` tag; CI refuses a tag that differs.
+
 ## Build it yourself
 From the repo root:
 
@@ -35,10 +38,15 @@ Stored in `%APPDATA%\TunicBridge\settings.json` (Windows) or `$XDG_CONFIG_HOME/t
 | `http_port` | `8814` | page and bridge API (change the picker's bridge address to match) |
 | `sail_port` | `43384` | Ship of Harkinian connects here; `0` = off |
 | `retroarch` | `127.0.0.1:55355` | RetroArch network command `host:port` |
+| `start_with_os` | `false` | start at sign-in (**Start with Windows** on the page); applies at once |
+
+Autostart is a `TunicBridge` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows, and `~/.config/autostart/tunic-bridge.desktop` on Linux.
 
 `GET /settings` returns `{settings, defaults, restart_required}`. `POST /settings` (JSON, any subset of the keys) saves them; one bad value rejects the whole request. Port and address changes apply after a restart. Only the app's own page may call it.
+
+`GET /update` returns `{current, latest, available, url}`; `POST /update` asks GitHub first and adds `checked` (both app's own page only).
 
 `GET /log` (app's own page only) returns `{lines: [{time, text}], link: {origin, seen_ago}}`: the last 200 log lines, kept in memory, and when a picker page last called the bridge. Other parts of the app add lines with `Bridge.log.add(text)`.
 
 ## Tests
-`python -m unittest discover -s . -p 'test_*.py'` from the repo root (no display or extra packages needed), and `node app/ui/test_logic.cjs` for the page logic.
+`python -m unittest discover -s . -p 'test_*.py'` from the repo root (no display or extra packages needed), `node app/ui/test_logic.cjs` for the page logic, and `node tools/test_picker_link.cjs` for the picker's download link.

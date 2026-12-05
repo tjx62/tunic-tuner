@@ -17,6 +17,11 @@
 </header>
 
 <main>
+  <section class="panel wide update" id="update" role="status" hidden>
+    <strong id="updateText"></strong>
+    <a id="updateLink" target="_blank" rel="noopener noreferrer">Get the update</a>
+  </section>
+
   <section class="panel" aria-labelledby="gameTitle">
     <h2 id="gameTitle">Game</h2>
     <div class="seg" role="group" aria-label="Game target">
@@ -48,6 +53,17 @@
       </div>
       <p class="restart" id="restart" hidden>Saved settings are not in use yet. Quit Tunic Bridge and open it again.</p>
     </form>
+  </section>
+
+  <section class="panel wide" aria-labelledby="appTitle">
+    <h2 id="appTitle">App</h2>
+    <label class="toggle"><input type="checkbox" id="startWithOs" disabled> <b id="startLabel">Start with Windows</b></label>
+    <p class="error" id="startError" role="alert"></p>
+    <div class="saverow">
+      <button type="button" class="act" id="checkUpdate">Check for updates</button>
+      <span id="version"></span>
+      <span id="checkMessage" role="status"></span>
+    </div>
   </section>
 
   <section class="panel wide" aria-labelledby="logTitle">
