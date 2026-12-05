@@ -91,6 +91,9 @@ Settings (`Config`, saved as JSON; any subset may be given):
 
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
 
+## Tests
+GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover` and `node tools/test_cosmetics.cjs`. The top of the workflow says where new tests go.
+
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
