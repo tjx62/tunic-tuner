@@ -1,0 +1,51 @@
+# Unit tests. Where new tests go so they run here:
+#   Python: test_*.py in tools/, tests/ or bridge/. A subfolder of these needs an
+#           __init__.py, or unittest skips it silently. Import from the repo root
+#           (`from bridge import x`). Standard library only; no install step.
+#   Node:   add a `node <file>` line to the node job.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/**']
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Python unit tests
+        env:
+          PYTHONPATH: .
+        run: |
+          ran=0
+          for dir in tools tests bridge; do
+            # Skip folders that do not exist or hold no tests yet.
+            [ -n "$(find "$dir" -name 'test_*.py' 2>/dev/null)" ] || continue
+            # A package needs the repo root as top level, so relative imports work.
+            top="$dir"
+            if [ -f "$dir/__init__.py" ]; then top=.; fi
+            echo "== $dir"
+            python -m unittest discover -s "$dir" -t "$top" -p "test_*.py"
+            ran=1
+          done
+          [ "$ran" = 1 ] || { echo "No Python tests found"; exit 1; }
+
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          package-manager-cache: false
+      - run: node tools/test_cosmetics.cjs
