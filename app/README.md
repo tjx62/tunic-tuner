@@ -2,6 +2,18 @@
 
 The live bridge (the `bridge/` package, reused unchanged) with a settings page and a tray icon.
 
+## Download
+CI (`.github/workflows/bridge-app.yml`) builds `TunicBridge.exe` (Windows) and `TunicBridge-linux-x86_64` as workflow artifacts; `v*` tags attach them to a GitHub release. Double-click the exe: no Python or terminal. On Linux, `chmod +x` it first. The exe is not signed, so Windows may warn before the first run. It has no console: messages go to `app.log` next to the settings file.
+
+## Build it yourself
+From the repo root:
+
+    python -m pip install -r app/requirements.txt
+    python -m PyInstaller app/bridge_app.spec
+    python app/smoke_test.py dist/TunicBridge          # dist\TunicBridge.exe on Windows
+
+Add `--tray` to the smoke test to also start the tray icon (needs a desktop, or `xvfb-run`).
+
 ## Run from source
 From the repo root, Python 3.9+:
 
