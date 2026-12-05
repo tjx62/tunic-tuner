@@ -59,6 +59,7 @@ class Config:
         for key in ('max_per_minute', 'log_size'):
             v = getattr(self, key)
             _check(type(v) is int and v >= 0, key, 'a whole number, 0 or more')
+        _check(self.log_size <= 1000, 'log_size', '1000 or less')
         _check(isinstance(self.prefix, str) and len(self.prefix.split()) == 1, 'prefix', 'one word')
         self.prefix = self.prefix.strip().lower()
         _check(self.mode in MODES, 'mode', ' or '.join(MODES))
@@ -115,6 +116,7 @@ class Message:
     is_broadcaster: bool = False
     text: str = ''
     timestamp: float = 0.0
+    user_id: str = ''
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,13 +157,17 @@ class ChatRules:
         with self.lock:
             return [dict(e, colors=dict(e['colors'])) for e in self._log]
 
-    def handle(self, message):
+    def handle(self, message, unavailable=None):
+        """`unavailable()`, asked only for a command while chat is on, returns why it can't be applied now (or None).
+        Such a command is ignored and starts no cooldown."""
         with self.lock:
             args = self._args(message.text)
             if args is None:
                 return Action('ignored', reason='not a command')
             if not self.config.enabled:
                 action = Action('ignored', reason='chat control is off')
+            elif unavailable and (why := unavailable()):
+                action = Action('ignored', reason=why)
             else:
                 try:
                     action = self._decide(message, args)
