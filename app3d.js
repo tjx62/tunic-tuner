@@ -340,7 +340,7 @@ function prepRoot(root, which){
         let tc = null;
         if (tunicNames.indexOf(nm) >= 0){
           if (TUNIC_MATS_3DS[which]){ tc = m.clone(); tc.userData.is3ds = true; }
-          else if (isRemake){ tc = m; tc.userData.isRemake = true; } // keeps its surface maps; only the albedo is recolored
+          else if (isRemake){ tc = m; tc.userData.isRemake = true; addRemakeTint(tc); } // keeps its surface maps; only the albedo is recolored
           else {
             // N64 tunic: Lambert (no specular) so black stays black; the standard material's
             // specular term put a floor of ~34/255 under every color (TP-42).
@@ -361,13 +361,48 @@ const TINT_3DS = { ref: 156, mask: function(r, g, b){ return (g - 1.15 * Math.ma
 // The remake's cloth is a dark, patterned olive (about 64,82,43; the over-tunic 61,69,49, partly as warm
 // as g/r 0.94), so the test is loose on red and firm against the browns (r well above g).
 // ref and contrast keep the default green close to the game's own dark olive, with the weave showing.
-const TINT_REMAKE = { ref: 125, contrast: 1.5, wool: 0.3, mask: function(r, g, b){
-  const m = Math.max(g, 1);
-  return Math.min(((g - r) / m + 0.14) / 0.07, ((g - b) / m - 0.04) / 0.1);
-} };
+// Unlike the 3DS tint it runs on the GPU (addRemakeTint), so a colour change only sets a uniform.
+const TINT_REMAKE = { ref: 125, contrast: 1.5, wool: 0.3 };
+// tunicTint is the tint colour in 0..255 sRGB bytes; w = 0 until a colour is first applied. The map
+// samples as linear light, so go to sRGB bytes, tint as the texture painter would, and come back.
+const REMAKE_TINT_GLSL = `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  if (tunicTint.w > 0.0){
+    vec3 c = sRGBTransferOETF(sampledDiffuseColor).rgb * 255.0;
+    float gm = max(c.g, 1.0);
+    float mask = clamp(min(((c.g - c.r) / gm + 0.14) / 0.07, ((c.g - c.b) / gm - 0.04) / 0.1), 0.0, 1.0);
+    float k = pow(max(c.g, 0.001) / ${TINT_REMAKE.ref.toFixed(1)}, ${TINT_REMAKE.contrast.toFixed(2)});
+    c = min(vec3(255.0), c + (tunicTint.rgb * k - c) * mask) / 255.0;
+    sampledDiffuseColor.rgb = mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, vec3(lessThanEqual(c, vec3(0.04045))));
+  }
+  diffuseColor *= sampledDiffuseColor;
+#endif`;
+// Chained after patchRemakeShader; the cache key gains a suffix, never the colour, so no recompiles.
+function addRemakeTint(m){
+  const tint = m.userData.tint = { value: new THREE.Vector4() };
+  const patch = m.onBeforeCompile, key = m.customProgramCacheKey() + '+tint';
+  m.customProgramCacheKey = function(){ return key; };
+  m.onBeforeCompile = function(shader, renderer){
+    patch.call(this, shader, renderer);
+    shader.uniforms.tunicTint = tint;
+    shader.fragmentShader = 'uniform vec4 tunicTint;\n' + shader.fragmentShader.replace('#include <map_fragment>', REMAKE_TINT_GLSL);
+  };
+}
+// tint colour as 0..255 sRGB bytes (texture bytes are sRGB)
+function tintBytes(hex){
+  const T = new THREE.Color('#' + hex.replace('#','')).convertLinearToSRGB();
+  return [Math.round(T.r * 255), Math.round(T.g * 255), Math.round(T.b * 255)];
+}
+function tintRemake(m, hex){
+  let [R, G, B] = tintBytes(hex);
+  // the Remake's dyed wool is more muted than the picked colour, and warmed as in the game's material
+  const l = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = 1 - TINT_REMAKE.wool;
+  R = l + (R - l) * k; G = l + (G - l) * k; B = (l + (B - l) * k) * 0.92;
+  m.userData.tint.value.set(R, G, B, 1);
+  m.color.set(0xffffff);
+}
 
 function recolor3ds(m, hex){
-  const tint = m.userData.isRemake ? TINT_REMAKE : TINT_3DS;
   if (!m.map || !m.map.image) return;
   const ud = m.userData;
   if (!ud.src){
@@ -380,17 +415,11 @@ function recolor3ds(m, hex){
     m.map.anisotropy = old.anisotropy; m.color.set(0xffffff);
   }
   const src = ud.src, out = ud.cx.createImageData(src.width, src.height), a = src.data, o = out.data;
-  // tint colour as 0..255 sRGB bytes (texture bytes are sRGB)
-  const T = new THREE.Color('#' + hex.replace('#','')).convertLinearToSRGB();
-  let R = Math.round(T.r * 255), G = Math.round(T.g * 255), B = Math.round(T.b * 255);
-  if (tint.wool){ // the Remake's dyed wool is more muted than the picked colour, and warmed as in the game's material
-    const l = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = 1 - tint.wool;
-    R = l + (R - l) * k; G = l + (G - l) * k; B = (l + (B - l) * k) * 0.92;
-  }
+  const [R, G, B] = tintBytes(hex);
   for (let i = 0; i < a.length; i += 4){
     const r = a[i], g = a[i+1], b = a[i+2];
-    const mask = Math.max(0, Math.min(1, tint.mask(r, g, b)));
-    const k = tint.contrast ? Math.pow(g / tint.ref, tint.contrast) : g / tint.ref;
+    const mask = Math.max(0, Math.min(1, TINT_3DS.mask(r, g, b)));
+    const k = g / TINT_3DS.ref;
     o[i]   = Math.min(255, r + (R * k - r) * mask);
     o[i+1] = Math.min(255, g + (G * k - g) * mask);
     o[i+2] = Math.min(255, b + (B * k - b) * mask);
@@ -417,7 +446,8 @@ function n64TunicColor(m, hex){
 
 function applyTunic(hex){
   for (const m of tunicMatsBy[currentVersion]){
-    if (m && m.userData && (m.userData.is3ds || m.userData.isRemake)) recolor3ds(m, hex);
+    if (m && m.userData && m.userData.isRemake) tintRemake(m, hex);
+    else if (m && m.userData && m.userData.is3ds) recolor3ds(m, hex);
     else if (m && m.color) n64TunicColor(m, hex);
   }
 }
