@@ -1,0 +1,114 @@
+"""The bridge started in-process on spare ports: the settings API, the page and the core endpoints."""
+import json, socket, tempfile, unittest, urllib.error, urllib.request
+from pathlib import Path
+
+from app import server, settings
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def request(url, body=None, headers=None):
+    """(status, bytes); a dict body is sent as JSON."""
+    headers = dict(headers or {})
+    if isinstance(body, dict):
+        body = json.dumps(body).encode()
+    if body is not None:
+        headers.setdefault('Content-Type', 'application/json')
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=5) as f:
+            return f.status, f.read()
+    except urllib.error.HTTPError as e:
+        with e:
+            return e.code, e.read()
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'settings.json'
+        self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port(),
+                           retroarch='127.0.0.1:%d' % free_port())
+        settings.save(self.config, self.path)
+        self.bridge = server.Bridge(self.config, self.path)
+        self.bridge.start()
+        self.addCleanup(self.bridge.stop)
+        self.url = self.bridge.url
+
+    def get_json(self, route):
+        code, body = request(self.url + route)
+        self.assertEqual(code, 200)
+        return json.loads(body)
+
+    def test_page_and_status(self):
+        code, body = request(self.url)
+        self.assertEqual(code, 200)
+        self.assertIn(b'<title>Tunic Bridge</title>', body)
+        status = self.get_json('status')
+        self.assertEqual((status['bridge'], status['sail'], status['soh']), (True, True, False))
+
+    def test_core_endpoints_still_work(self):
+        self.assertEqual(request(self.url + 'colors?target=soh', {'kokiri': '#010203'})[0], 200)
+        self.assertEqual(request(self.url + 'restore?target=soh', {})[0], 200)
+        self.assertEqual(request(self.url + 'nope')[0], 404)
+        self.assertEqual(request(self.url + 'nope', {})[0], 404)
+
+    def test_get_settings(self):
+        self.assertEqual(self.get_json('settings'),
+                         {'settings': self.config, 'defaults': settings.DEFAULTS, 'restart_required': False})
+
+    def test_post_valid(self):
+        code, body = request(self.url + 'settings', {'game_target': 'soh'})
+        self.assertEqual((code, json.loads(body)['restart_required']), (200, False))
+        code, body = request(self.url + 'settings', {'sail_port': 0})
+        self.assertEqual((code, json.loads(body)['restart_required']), (200, True))
+        want = dict(self.config, game_target='soh', sail_port=0)
+        self.assertEqual(settings.load(self.path), want)
+        self.assertEqual(self.get_json('settings')['settings'], want)
+
+    def test_post_invalid_saves_nothing(self):
+        for bad in ({'http_port': 'x'}, {'game_target': 'soh', 'retroarch': 'bad'}, {'nope': 1},
+                    b'{not json', b'[1]', b'', b'{"a":"' + b'x' * 5000 + b'"}'):
+            try:
+                code = request(self.url + 'settings', bad)[0]
+            except (ConnectionError, urllib.error.URLError):    # refused before the big body was read
+                code = 400
+            self.assertEqual(code, 400, bad)
+        self.assertEqual(settings.load(self.path), self.config)
+
+    def test_only_the_apps_own_page_may_use_settings(self):
+        change = {'game_target': 'soh'}
+        for headers in ({'Origin': 'http://evil.example'}, {'Origin': 'http://localhost:8812'},
+                        {'Host': 'evil.example'}):
+            self.assertEqual(request(self.url + 'settings', change, headers)[0], 403, headers)
+            self.assertEqual(request(self.url + 'settings', headers=headers)[0], 403, headers)
+        self.assertEqual(request(self.url + 'settings', change, {'Content-Type': 'text/plain'})[0], 415)
+        self.assertEqual(settings.load(self.path), self.config)
+        self.assertEqual(request(self.url + 'settings', change, {'Origin': self.url.rstrip('/')})[0], 200)
+
+    def test_stop_frees_both_ports(self):
+        game = socket.create_connection(('127.0.0.1', self.config['sail_port']), timeout=5)
+        self.addCleanup(game.close)
+        self.bridge.stop()
+        for port in (self.config['http_port'], self.config['sail_port']):
+            with self.assertRaises(OSError):
+                socket.create_connection(('127.0.0.1', port), timeout=2).close()
+        again = server.Bridge(self.config, self.path)
+        self.assertIsNotNone(again.sail)
+        again.stop()
+
+    def test_busy_ports(self):
+        with socket.socket() as busy:
+            busy.bind(('127.0.0.1', 0))
+            busy.listen()
+            port = busy.getsockname()[1]
+            with self.assertRaises(OSError):
+                server.Bridge(dict(self.config, http_port=port, sail_port=0), self.path)
+
+
+if __name__ == '__main__':
+    unittest.main()
