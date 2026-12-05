@@ -4,54 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tunic Bridge</title>
-<style>
-  body { font: 16px/1.5 system-ui, sans-serif; background: #14201a; color: #e8efe9; margin: 0; padding: 24px; }
-  main { max-width: 480px; margin: 0 auto; }
-  h1 { margin: 0 0 4px; font-size: 24px; }
-  section { background: #1e2e25; border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
-  h2 { margin: 0 0 8px; font-size: 16px; }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
-  dt { color: #9fb5a6; }
-  dd { margin: 0; overflow-wrap: anywhere; }
-</style>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
+<header>
+  <svg class="triforce" viewBox="0 0 60 54" aria-hidden="true">
+    <g fill="#d3b25a"><path d="M30 0 L44 26 L16 26 Z"/><path d="M14 30 L28 52 L0 52 Z"/><path d="M46 30 L60 52 L32 52 Z"/></g>
+  </svg>
   <h1>Tunic Bridge</h1>
-  <div>The bridge is running. Editing settings here comes later.</div>
-  <section>
-    <h2>Games</h2>
-    <dl><dt>RetroArch</dt><dd id="ra">checking…</dd><dt>Ship of Harkinian</dt><dd id="soh">checking…</dd></dl>
+  <p class="sub">Sends the colors from the Tunic Tint picker into your game.</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="gameTitle">
+    <h2 id="gameTitle">Game</h2>
+    <div class="seg" role="group" aria-label="Game target">
+      <button type="button" class="modebtn" data-target="soh" disabled>Ship of Harkinian</button>
+      <button type="button" class="modebtn" data-target="retroarch" disabled>RetroArch</button>
+    </div>
+    <p class="error" id="targetError" role="alert"></p>
+    <div class="status" id="game" role="status">
+      <strong id="gameText">Checking…</strong><span id="gameHint"></span>
+    </div>
+    <h3>Browser link</h3>
+    <div class="status" id="link" role="status">
+      <strong id="linkText">Checking…</strong><span id="linkHint"></span>
+    </div>
   </section>
-  <section>
-    <h2>Settings</h2>
-    <dl id="settings"><dt>Loading…</dt></dl>
+
+  <section class="panel" aria-labelledby="connTitle">
+    <h2 id="connTitle">Connection</h2>
+    <form id="form" novalidate>
+      <label for="sail_port">Sail port <span>(Ship of Harkinian; 0 = off)</span></label>
+      <input id="sail_port" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="sail_portError">
+      <p class="error" id="sail_portError"></p>
+      <label for="retroarch">RetroArch address <span>(host:port)</span></label>
+      <input id="retroarch" autocomplete="off" spellcheck="false" aria-describedby="retroarchError">
+      <p class="error" id="retroarchError"></p>
+      <div class="saverow">
+        <button type="submit" class="act" id="save" disabled>Save</button>
+        <span id="saveMessage" role="status"></span>
+      </div>
+      <p class="restart" id="restart" hidden>Saved settings are not in use yet. Quit Tunic Bridge and open it again.</p>
+    </form>
+  </section>
+
+  <section class="panel wide" aria-labelledby="logTitle">
+    <h2 id="logTitle">Live log</h2>
+    <pre id="log" tabindex="0" aria-label="Recent bridge log lines"></pre>
+  </section>
+
+  <section class="panel wide soon" id="chat" aria-labelledby="chatTitle">
+    <h2 id="chatTitle">Twitch chat <span>(coming soon)</span></h2>
+    <p>Letting your chat pick the tunic colors will live here.</p>
   </section>
 </main>
-<script>
-const $ = id => document.getElementById(id);
-async function status() {
-  try {
-    const s = await (await fetch('/status')).json();
-    $('ra').textContent = s.retroarch ? 'connected' : 'not found';
-    $('soh').textContent = s.soh ? 'connected' : s.sail ? 'waiting' : 'off';
-  } catch {
-    $('ra').textContent = $('soh').textContent = 'bridge not reachable';
-  }
-  setTimeout(status, 3000);
-}
-async function settings() {
-  const names = { game_target: 'Game', http_port: 'Page port', sail_port: 'Sail port', retroarch: 'RetroArch address' };
-  const { settings } = await (await fetch('/settings')).json();
-  $('settings').replaceChildren(...Object.entries(names).flatMap(([key, label]) => {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = label;
-    dd.textContent = settings[key];
-    return [dt, dd];
-  }));
-}
-status();
-settings();
-</script>
+<script src="/logic.js"></script>
+<script src="/page.js"></script>
 </body>
 </html>
