@@ -17,3 +17,7 @@ __pycache__/
 
 # build-only deps of tools/convert_remake.cjs (npm i --no-save)
 node_modules/
+
+# PyInstaller output
+build/
+dist/

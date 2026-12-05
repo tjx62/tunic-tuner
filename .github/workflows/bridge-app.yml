@@ -1,0 +1,73 @@
+name: Bridge app
+
+on:
+  push:
+    branches: ['feature/**', 'task/**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, built: TunicBridge.exe, asset: TunicBridge.exe }
+          - { os: ubuntu-latest, built: TunicBridge, asset: TunicBridge-linux-x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r app/requirements.txt
+      - name: Unit tests
+        run: python -m unittest discover -v -s . -p "test_*.py"
+      - name: Cosmetics tests
+        run: node tools/test_cosmetics.cjs
+      - name: Build
+        run: python -m PyInstaller app/bridge_app.spec
+      - name: Smoke test (headless)
+        run: python app/smoke_test.py dist/${{ matrix.built }}
+      - name: Smoke test (tray, Windows)
+        if: runner.os == 'Windows'
+        run: python app/smoke_test.py --tray dist/${{ matrix.built }}
+      - name: Smoke test (tray, Linux on a virtual display)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          xvfb-run -a python app/smoke_test.py --tray dist/${{ matrix.built }}
+      - name: Name the download
+        if: matrix.built != matrix.asset
+        run: mv dist/${{ matrix.built }} dist/${{ matrix.asset }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --generate-notes
+          gh release upload "$TAG" dist/* --clobber
