@@ -1,7 +1,10 @@
-"""Reads one channel's chat over Twitch IRC (TLS). Read-only: it never posts. Standard library only.
+"""Reads one channel's chat over Twitch IRC (TLS), and posts replies on the same connection. Standard library only.
 
 Twitch docs, read 2026-12: https://dev.twitch.tv/docs/chat/irc/ (address, CAP, PASS before NICK, PING/PONG,
 RECONNECT, "Login authentication failed", tags).
+Sending:  https://dev.twitch.tv/docs/chat/send-receive-messages/  (PRIVMSG; a reply carries the tag
+          reply-parent-msg-id=<the id tag of the message answered>; needs the chat:edit scope)
+Refusals: https://dev.twitch.tv/docs/irc/msg-id/  (NOTICE msg-id msg_ratelimit, msg_duplicate, msg_banned, ...)
 """
 import re, socket, ssl, threading, time
 
@@ -10,6 +13,7 @@ from .twitch_auth import AuthError
 
 HOST, PORT = 'irc.chat.twitch.tv', 6697
 CHANNEL = re.compile(r'^[a-z0-9_]{1,25}$')
+MSG_ID = re.compile(r'^[A-Za-z0-9-]{1,64}$')
 VALIDATE_EVERY = 3600     # Twitch requires an hourly token check
 SILENCE_LIMIT = 360       # Twitch pings about every 5 minutes; longer quiet = a dead connection
 BACKOFF = (1, 60)         # seconds: first retry, longest
@@ -61,7 +65,7 @@ def to_message(tags, nick, text, timestamp):
     return Message(user=nick.lower(), display_name=tags.get('display-name') or nick,
                    is_mod=tags.get('mod') == '1' or 'moderator' in badges,
                    is_broadcaster='broadcaster' in badges, text=text, timestamp=timestamp,
-                   user_id=tags.get('user-id', ''))
+                   user_id=tags.get('user-id', ''), id=tags.get('id', ''))
 
 
 class _Retry(Exception):
@@ -82,6 +86,34 @@ class TwitchChat:
         self.sock = None
         self.joined = False
         self.error = None
+        self.posting = False      # this connection's sign-in may send (has chat:edit)
+        self.send_error = None    # why the last reply did not go out
+        self.target = None        # the channel joined
+        self._write = threading.Lock()
+
+    def can_post(self):
+        with self.lock:
+            return self.joined and self.posting and self.sock is not None
+
+    def say(self, text, reply_to=''):
+        """Posts one line, threaded under message `reply_to`. -> False if it could not be sent."""
+        with self.lock:
+            sock, channel = self.sock, self.target
+            if not (self.joined and self.posting and sock):
+                return False
+        tag = '@reply-parent-msg-id=%s ' % reply_to if MSG_ID.match(reply_to) else ''
+        line = '%sPRIVMSG #%s :%s' % (tag, channel, ' '.join(text.splitlines()))
+        try:
+            self._send(sock, line)
+        except OSError as e:
+            self.send_error = 'could not send: %s' % (e.strerror or type(e).__name__)
+            return False
+        self.send_error = None
+        return True
+
+    def _send(self, sock, line):
+        with self._write:
+            sock.sendall((line + '\r\n').encode())
 
     def status(self):
         with self.lock:
@@ -93,7 +125,7 @@ class TwitchChat:
             if self.stop is not None:
                 return
             stop = self.stop = threading.Event()
-            self.error = None
+            self.error = self.send_error = None
         threading.Thread(target=self._run, args=(stop,), daemon=True).start()
 
     def disconnect(self):
@@ -166,7 +198,9 @@ class TwitchChat:
         sock.settimeout(30)
 
         def send(line):
-            sock.sendall((line + '\r\n').encode())
+            self._send(sock, line)
+
+        self._set(stop, target=channel, posting=self.auth.can_post())
 
         send('CAP REQ :twitch.tv/tags twitch.tv/commands')
         send('PASS oauth:' + token)
@@ -179,6 +213,9 @@ class TwitchChat:
                 checked = self.clock()
                 try:
                     self.auth.session()   # AuthError ends the chat
+                    # never turns posting on: this connection signed in with the token it started with
+                    if not self.auth.can_post():
+                        self._set(stop, posting=False)
                 except OSError:
                     pass                  # checked again in an hour
             try:
@@ -206,6 +243,8 @@ class TwitchChat:
                 elif command == 'NOTICE' and params:
                     if params[-1].startswith(AUTH_FAILURES):
                         raise _AuthFailed()
+                    if tags.get('msg-id', '').startswith('msg_'):   # a message of ours was refused
+                        self.send_error = params[-1][:200]
                     if tags.get('msg-id', '').startswith(('msg_channel', 'msg_banned')):
                         self._set(stop, error=params[-1][:200])
                 elif command in ('ROOMSTATE', '366') or (command == 'JOIN' and nick == login):

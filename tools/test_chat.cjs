@@ -47,6 +47,30 @@ const bad = C.configFromForm(config, { ...form, prefix: 'two words', user_cooldo
 assert.strictEqual(bad.errors.length, 4);
 assert.strictEqual(bad.config, undefined);
 
+// ---- replies in chat ----
+const old = view({ ...signed, running: true, connected: true, can_reply: false,
+  reply_notice: 'Sign in again to let the bridge reply in chat', last_send_error: null });
+assert.deepStrictEqual(old.reply, { text: 'Sign in again to let the bridge reply in chat', bad: true });
+assert.deepStrictEqual([old.text, old.buttons], ['Connected', ['login', 'disconnect', 'logout']]);
+assert.deepStrictEqual(view({ ...signed, can_reply: true }).reply, { text: 'The bridge can reply in chat.', bad: false });
+assert.deepStrictEqual(view({ ...signed, can_reply: true, last_send_error: 'slow down' }).reply,
+  { text: 'Last reply was not sent: slow down', bad: true });
+assert.strictEqual(view({ can_reply: null }).reply, null);                    // signed out
+assert.strictEqual(view(signed).reply, null);                                 // a bridge without replies
+const replying = { ...config, reply_on_errors: true, reply_on_success: false, reply_kinds: ['cooldown', 'bad_color'],
+  reply_user_cooldown: 30 };
+const rf = C.formFromConfig(replying);
+assert.deepStrictEqual([rf.reply_on_errors, rf.reply_on_success, rf.kinds.cooldown, rf.kinds.off], [true, false, true, false]);
+assert.deepStrictEqual(C.configFromForm(replying, rf), { config: replying });
+const changed = C.configFromForm(replying, { ...rf, reply_on_errors: false, reply_on_success: true,
+  kinds: { ...rf.kinds, cooldown: false, off: true } }).config;
+assert.deepStrictEqual([changed.reply_on_errors, changed.reply_on_success, changed.reply_kinds, changed.reply_user_cooldown],
+  [false, true, ['bad_color', 'off'], 30]);
+// the panel offers exactly the kinds the bridge knows
+const py = require('fs').readFileSync(require('path').join(__dirname, '..', 'bridge', 'chat_rules.py'), 'utf8');
+const known = py.match(/REFUSALS = \(([^)]*)\)/)[1].match(/\w+/g);
+assert.deepStrictEqual(C.REPLY_KINDS.map(k => k[0]).sort(), known.sort());
+
 // ---- recent requests ----
 const entry = (e) => ({ time: 1, user: 'viewer', display_name: 'Viewer', text: '!tunic red', result: 'set', colors: {}, reason: '', ...e });
 const rows = C.recentRows([

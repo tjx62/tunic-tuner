@@ -7,17 +7,23 @@ globalThis.TunicChat = (function () {
   var VANILLA = { kokiri: '#1e691b', goron: '#641400', zora: '#003c64' };
   /* "block too dark": what the box sets when the config has no threshold of its own (navy is about 0.04) */
   var DARK = 0.1;
+  /* the refusal kinds that can get a chat reply (REFUSALS in bridge/chat_rules.py), with the editor's labels */
+  var REPLY_KINDS = [['cooldown', 'Viewer on cooldown'], ['global_cooldown', 'Global cooldown'],
+    ['rate_limit', 'Too many this minute'], ['bad_color', 'Not a color'], ['usage', 'Command typed wrong'],
+    ['tunic_not_allowed', 'Tunic not allowed'], ['color_blocked', 'Color blocked'], ['color_too_dark', 'Color too dark'],
+    ['mods_only', 'Mods only'], ['off', 'Chat control off'], ['no_game', 'No game connected']];
 
   /* GET /twitch/status -> what the panel shows.
      `reach`: 'ok' | 'down' (no bridge) | 'old' (a bridge without the Twitch routes). */
   function statusView(reach, s) {
-    var v = { kind: 'off', text: '', who: '', code: null, buttons: [] };
+    var v = { kind: 'off', text: '', who: '', code: null, buttons: [], reply: null };
     if (reach === 'down') { v.text = 'Bridge not found. Start it from the app folder: python tools/live_bridge.py'; v.kind = 'bad'; return v; }
     if (reach === 'old') { v.text = 'This bridge has no Twitch chat. Update the app folder and restart the bridge.'; v.kind = 'bad'; return v; }
     if (!s) { v.text = 'Checking…'; return v; }
     if (s.signed_in) {
       v.who = 'Signed in as ' + (s.login || '(unknown)') + (s.channel ? ' · channel #' + s.channel : '');
     }
+    v.reply = replyView(s);
     if (s.pending) {
       v.kind = 'wait'; v.text = 'Waiting for you to approve the sign-in on Twitch…';
       v.code = { code: String(s.pending.user_code), url: safeUrl(s.pending.verification_uri) };
@@ -32,7 +38,16 @@ globalThis.TunicChat = (function () {
     else { v.text = 'Signed in, not connected'; }
     if (!s.signed_in) v.buttons = s.running ? ['login', 'disconnect'] : ['login'];
     else v.buttons = s.running ? ['disconnect', 'logout'] : ['connect', 'logout'];
+    if (s.signed_in && s.can_reply === false) v.buttons.unshift('login');   /* an old sign-in: get the new permission */
     return v;
+  }
+
+  /* Whether the bridge can answer in chat -> {text, bad}, or null (signed out, or an older bridge) */
+  function replyView(s) {
+    if (!s.signed_in || typeof s.can_reply !== 'boolean') return null;
+    if (!s.can_reply) return { text: String(s.reply_notice || 'Sign in again to let the bridge reply in chat'), bad: true };
+    if (s.last_send_error) return { text: 'Last reply was not sent: ' + s.last_send_error, bad: true };
+    return { text: 'The bridge can reply in chat.', bad: false };
   }
 
   /* only a Twitch https page may become a link */
@@ -44,7 +59,12 @@ globalThis.TunicChat = (function () {
   function formFromConfig(c) {
     var tunics = {};
     TUNICS.forEach(function (t) { tunics[t] = (c.allowed_tunics || []).indexOf(t) >= 0; });
+    var kinds = {};
+    REPLY_KINDS.forEach(function (k) { kinds[k[0]] = (c.reply_kinds || []).indexOf(k[0]) >= 0; });
     return {
+      reply_on_errors: !!c.reply_on_errors,
+      reply_on_success: !!c.reply_on_success,
+      kinds: kinds,
       prefix: String(c.prefix),
       mods_only: !!c.mods_only,
       user_cooldown: String(c.user_cooldown),
@@ -72,6 +92,11 @@ globalThis.TunicChat = (function () {
       }
       c[f[0]] = n;
     });
+    if (base.reply_kinds) {   /* an older bridge would refuse settings it doesn't know */
+      c.reply_on_errors = !!form.reply_on_errors;
+      c.reply_on_success = !!form.reply_on_success;
+      c.reply_kinds = REPLY_KINDS.map(function (k) { return k[0]; }).filter(function (k) { return form.kinds[k]; });
+    }
     c.allowed_tunics = TUNICS.filter(function (t) { return form.tunics[t]; });
     c.min_luminance = form.block_dark ? (base.min_luminance > 0 ? base.min_luminance : DARK) : 0;
     return errors.length ? { errors: errors } : { config: c };
@@ -122,7 +147,7 @@ globalThis.TunicChat = (function () {
     return next;
   }
 
-  return { TUNICS: TUNICS, VANILLA: VANILLA, DARK: DARK, statusView: statusView, safeUrl: safeUrl,
+  return { TUNICS: TUNICS, VANILLA: VANILLA, DARK: DARK, REPLY_KINDS: REPLY_KINDS, statusView: statusView, safeUrl: safeUrl,
            formFromConfig: formFromConfig, configFromForm: configFromForm, describeEntry: describeEntry,
            recentRows: recentRows, stateChanges: stateChanges, followPicker: followPicker };
 })();
