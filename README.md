@@ -38,7 +38,7 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 
 ## Twitch chat
 
-Viewers change the tunic colors from your Twitch chat. The bridge only reads chat (scope `chat:read`); it never posts. The picker has no Twitch panel yet, so you set it up with the commands below (on Windows PowerShell type `curl.exe`).
+Viewers change the tunic colors from your Twitch chat. The bridge only reads chat (scope `chat:read`); it never posts. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
 1. Start the bridge: `python tools/live_bridge.py`
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
@@ -47,7 +47,7 @@ Viewers change the tunic colors from your Twitch chat. The bridge only reads cha
 
 Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
 
-**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch. With no game connected, commands are ignored (and start no cooldown). The picker does not yet follow colors chosen by chat, and dragging it while Live replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors.
+**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors.
 
 **Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in (readable only by you where the system supports file modes; keep it private) and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
 
@@ -92,10 +92,11 @@ Settings (`Config`, saved as JSON; any subset may be given):
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
 
 ## Tests
-GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover` and `node tools/test_cosmetics.cjs`. The top of the workflow says where new tests go.
+GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover`, `node tools/test_cosmetics.cjs` and `node tools/test_chat.cjs`. The top of the workflow says where new tests go.
 
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
+- `chat_logic.js` / `chat.js` — the Twitch chat panel: tested pure helpers, and the page code that talks to the bridge
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
 - `object_link_child.glb` / `object_link_boy.glb` — baked static meshes with original textures embedded (mirrored inside app3d.js as base64)
 - `object_link_child_3ds.glb` / `object_link_boy_3ds.glb` — the OoT3D models (built by `tools/convert_3ds.cjs`), also mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_3DS`
