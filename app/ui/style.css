@@ -54,5 +54,10 @@ input[aria-invalid=true]{border-color:var(--bad)}
   margin:0;height:220px;overflow:auto;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;
   font:12.5px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
 }
+.toggle{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer;margin:0}
+.toggle input{width:20px;height:20px;margin:0;accent-color:var(--gold)}
+.update{border-color:var(--gold);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+a{color:var(--gold)}
+#version,#checkMessage{color:var(--muted)}
 .soon{border-style:dashed}
 .soon p{color:var(--muted);margin:0}

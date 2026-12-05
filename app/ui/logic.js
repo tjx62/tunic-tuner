@@ -54,6 +54,17 @@
     return lines.map(function (l) { return l.time + '  ' + l.text; }).join('\n');
   }
 
+  /* update: the GET or POST /update reply. -> {show, text, url} for the "update available" notice. */
+  function updateNotice(update) {
+    if (!update || !update.available || !update.url) return { show: false, text: '', url: '' };
+    return { show: true, text: 'Update available: ' + update.latest + ' (you have ' + update.current + ').', url: update.url };
+  }
+
+  /* What to say after the button: nothing when GitHub did not answer, or when the notice already says it. */
+  function checkMessage(update) {
+    return update && update.checked && !update.available ? 'No newer version found.' : '';
+  }
+
   /* Follow the log only while the reader is already at its end. */
   function atBottom(el) { return el.scrollHeight - el.scrollTop - el.clientHeight < 8; }
 
@@ -72,6 +83,8 @@
       status: function () { return call('/status'); },
       log: function () { return call('/log'); },
       settings: function () { return call('/settings'); },
+      update: function () { return call('/update'); },
+      checkUpdate: function () { return call('/update', { method: 'POST' }); },
       save: function (values) {
         return call('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                    body: JSON.stringify(values) });
@@ -80,5 +93,6 @@
   }
 
   root.BridgeUI = { validateForm: validateForm, gameStatus: gameStatus, linkStatus: linkStatus,
-                    logText: logText, atBottom: atBottom, makeApi: makeApi };
+                    logText: logText, atBottom: atBottom, makeApi: makeApi,
+                    updateNotice: updateNotice, checkMessage: checkMessage };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

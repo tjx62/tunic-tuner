@@ -30,6 +30,14 @@ jobs:
         run: python -m unittest discover -v -s . -p "test_*.py"
       - name: Cosmetics tests
         run: node tools/test_cosmetics.cjs
+      - name: Picker download link test
+        run: node tools/test_picker_link.cjs
+      - name: Tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: python -c "import os; from app.version import VERSION as v; assert os.environ['GITHUB_REF_NAME'] == 'v' + v, 'app/version.py says ' + v"
+      - name: Settings page logic tests
+        run: node app/ui/test_logic.cjs
       - name: Build
         run: python -m PyInstaller app/bridge_app.spec
       - name: Smoke test (headless)

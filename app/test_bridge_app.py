@@ -16,6 +16,13 @@ class Base(unittest.TestCase):
         env = mock.patch.dict(os.environ, {'APPDATA': tmp.name, 'XDG_CONFIG_HOME': tmp.name})
         env.start()
         self.addCleanup(env.stop)
+        # main() must not touch this computer's autostart or ask GitHub
+        self.auto = mock.Mock(label='x', mine='me')
+        self.auto.command.return_value = None
+        for patch in (mock.patch.object(bridge_app.autostart, 'default', return_value=self.auto),
+                      mock.patch.object(bridge_app.server.UpdateChecker, 'check_async')):
+            patch.start()
+            self.addCleanup(patch.stop)
         self.path = settings.settings_path()
         self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port())
         settings.save(self.config, self.path)
@@ -85,6 +92,16 @@ class MainTests(Base):
         proc.communicate(timeout=10)
         self.assertEqual(proc.returncode, 0)
         self.assertFalse((self.path.parent / 'instance.json').exists())
+
+    def test_start_syncs_autostart_and_checks_for_updates(self):
+        settings.save(dict(self.config, start_with_os=True), self.path)
+        stop = threading.Event()
+        stop.set()
+        self.assertEqual(bridge_app.main(['--no-tray'], stop=stop), 0)
+        self.auto.enable.assert_called_once_with()
+        bridge_app.server.UpdateChecker.check_async.assert_called_once_with()
+        self.auto.enable.side_effect = PermissionError('denied')     # a refusal must not stop the app
+        self.assertEqual(bridge_app.main(['--no-tray'], stop=stop), 0)
 
     def test_tray_open_and_quit(self):
         opened = []

@@ -4,7 +4,7 @@
   var U = window.BridgeUI;
   var $ = function (id) { return document.getElementById(id); };
   var api = U.makeApi(function (url, options) {
-    return fetch(url, Object.assign({ signal: AbortSignal.timeout(4000) }, options));
+    return fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, options));
   });
   var FIELDS = ['sail_port', 'retroarch'];
   var target = null, lastStatus, loaded = false;
@@ -48,7 +48,39 @@
     $('save').disabled = false;
     $('restart').hidden = !state.restart_required;
     setTarget(state.settings.game_target);
+    var auto = state.autostart;
+    $('startWithOs').checked = state.settings.start_with_os;
+    $('startWithOs').disabled = !auto.supported;
+    $('startLabel').textContent = auto.supported ? auto.label : 'Start at sign-in (not available on this system)';
   }
+
+  function showUpdate(update) {
+    var n = U.updateNotice(update);
+    $('version').textContent = 'Version ' + update.current;
+    if ($('updateText').textContent !== n.text) $('updateText').textContent = n.text;
+    if (n.url) $('updateLink').href = n.url;
+    $('update').hidden = !n.show;
+  }
+
+  $('startWithOs').addEventListener('change', function () {
+    var box = $('startWithOs'), on = box.checked;
+    box.disabled = true;
+    $('startError').textContent = '';
+    api.save({ start_with_os: on }).catch(function (e) {
+      box.checked = !on;
+      $('startError').textContent = 'Not saved: ' + e.message;
+    }).finally(function () { box.disabled = false; });
+  });
+
+  $('checkUpdate').addEventListener('click', function () {
+    var button = $('checkUpdate');
+    button.disabled = true;
+    $('checkMessage').textContent = '';
+    api.checkUpdate().then(function (u) {
+      showUpdate(u);
+      $('checkMessage').textContent = U.checkMessage(u);
+    }, function () {}).finally(function () { button.disabled = false; });
+  });
 
   document.querySelectorAll('[data-target]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -90,6 +122,7 @@
         }
       }, function () { show('link', U.linkStatus(null)); })
     ];
+    jobs.push(api.update().then(showUpdate, function () {}));
     if (!loaded) jobs.push(api.settings().then(loadSettings, function () {}));
     Promise.all(jobs).finally(function () { setTimeout(poll, 2000); });
   }

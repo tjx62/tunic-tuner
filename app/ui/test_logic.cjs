@@ -37,6 +37,16 @@ assert.strictEqual(U.logText([]), '');
 assert.strictEqual(U.atBottom({ scrollHeight: 500, scrollTop: 280, clientHeight: 220 }), true);
 assert.strictEqual(U.atBottom({ scrollHeight: 500, scrollTop: 100, clientHeight: 220 }), false);
 
+// update notice
+const up = { current: '0.1.0', latest: 'v0.2.0', available: true, url: 'https://example/v0.2.0' };
+assert.deepStrictEqual(U.updateNotice(up),
+  { show: true, text: 'Update available: v0.2.0 (you have 0.1.0).', url: up.url });
+assert.strictEqual(U.updateNotice(null).show, false);
+assert.strictEqual(U.updateNotice({ current: '0.1.0', latest: null, available: false, url: null }).show, false);
+assert.strictEqual(U.checkMessage({ checked: true, available: false }), 'No newer version found.');
+assert.strictEqual(U.checkMessage({ checked: false, available: false }), '');   // failures are silent
+assert.strictEqual(U.checkMessage({ checked: true, available: true }), '');
+
 // API calls
 (async () => {
   const calls = [];
@@ -45,10 +55,12 @@ assert.strictEqual(U.atBottom({ scrollHeight: 500, scrollTop: 100, clientHeight:
     calls.push([url, options]);
     return { ok: reply.ok, status: reply.status, json: async () => reply.body };
   });
-  for (const name of ['status', 'log', 'settings']) {
+  for (const name of ['status', 'log', 'settings', 'update']) {
     assert.deepStrictEqual(await api[name](), { x: 1 });
     assert.deepStrictEqual(calls.pop(), ['/' + name, { cache: 'no-store' }]);
   }
+  await api.checkUpdate();
+  assert.deepStrictEqual(calls.pop(), ['/update', { cache: 'no-store', method: 'POST' }]);
   await api.save({ sail_port: 0 });
   const [url, o] = calls.pop();
   assert.deepStrictEqual([url, o.method, o.headers['Content-Type'], o.body],
