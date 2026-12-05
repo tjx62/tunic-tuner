@@ -53,7 +53,7 @@ class ServerTests(unittest.TestCase):
 
     def test_core_endpoints_still_work(self):
         self.assertEqual(request(self.url + 'colors?target=soh', {'kokiri': '#010203'})[0], 200)
-        self.assertEqual(request(self.url + 'restore?target=soh', {})[0], 200)
+        self.assertEqual(request(self.url + 'restore?target=soh', b'')[0], 200)
         self.assertEqual(request(self.url + 'nope')[0], 404)
         self.assertEqual(request(self.url + 'nope', b'')[0], 404)
 
