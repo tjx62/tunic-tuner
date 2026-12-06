@@ -53,13 +53,15 @@ class Config:
     reply_on_errors: bool = True     # answer in chat when a command is refused
     reply_on_success: bool = False   # and when it worked
     reply_kinds: list = dataclasses.field(default_factory=lambda: list(REFUSALS))   # which refusals get a reply
-    reply_user_cooldown: float = 30  # seconds between replies to one viewer; 0 = only the overall send limit
+    reply_user_cooldown: float = 30  # seconds between success replies to one viewer; 0 = only the send limit
+    reply_refusal_cooldown: float = 10   # the same for refusal replies, counted apart; 0 = only the send limit
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
         for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
-        for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown'):
+        for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown',
+                    'reply_refusal_cooldown'):
             v = getattr(self, key)
             _check(type(v) in (int, float) and math.isfinite(v) and v >= 0, key, 'a number, 0 or more')
         _check(self.min_luminance <= 1, 'min_luminance', 'between 0 and 1')
@@ -138,6 +140,7 @@ class Action:
     reason: str = ''                 # 'ignored' / 'rejected': why, fit to show
     code: str = dataclasses.field(default='', compare=False)       # the refusal kind, one of REFUSALS
     detail: dict = dataclasses.field(default_factory=dict, compare=False)   # for the reply: seconds, value, tunic
+    entry: dict = dataclasses.field(default=None, compare=False, repr=False)   # its line in the log
 
 
 def luminance(color):
@@ -189,11 +192,18 @@ class ChatRules:
                     action = self._decide(message, args)
                 except _Refused as e:
                     action = Action('rejected', reason=str(e), code=e.code, detail=e.detail)
-            self._log.append({'time': message.timestamp, 'user': message.user,
-                              'display_name': message.display_name or message.user,
-                              'text': message.text[:TEXT_LIMIT], 'result': action.kind,
-                              'colors': dict(action.colors), 'reason': action.reason})
-            return action
+            entry = {'time': message.timestamp, 'user': message.user,
+                     'display_name': message.display_name or message.user,
+                     'text': message.text[:TEXT_LIMIT], 'result': action.kind,
+                     'colors': dict(action.colors), 'reason': action.reason}
+            self._log.append(entry)
+            return dataclasses.replace(action, entry=entry)
+
+    def note_reply(self, action, outcome):
+        """Records in the command's log entry what became of its chat reply."""
+        with self.lock:
+            if action.entry is not None:
+                action.entry['reply'] = outcome
 
     def _args(self, text):
         """The words after the prefix, or None if this isn't our command."""
