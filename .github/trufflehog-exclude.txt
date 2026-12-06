@@ -1,0 +1,4 @@
+# Regexes (one per line) of paths trufflehog skips. Noise only: big base64 model blobs, binaries, vendored code.
+^app3d\.js$
+\.glb$
+^vendor/
