@@ -1,0 +1,97 @@
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/**']
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # advanced-security: false makes findings fail the job instead of uploading SARIF
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          collect: workflows  # workflows only; dependabot.yml cooldown is out of scope here
+
+  hadolint:
+    name: hadolint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+  trivy:
+    name: trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Misconfiguration and secret scan of the repo
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          skip-dirs: vendor
+          skip-files: app3d.js
+
+      # The image is scanned on the weekly schedule and when the Dockerfile or docker/** change
+      - name: Decide whether to scan the image
+        id: image
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          scan=false
+          if [ "$EVENT" = schedule ]; then
+            scan=true
+          elif git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null \
+            && git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -qE '^(Dockerfile$|docker/)'; then
+            scan=true
+          elif ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            scan=true  # no usable base (new branch): scan to be safe
+          fi
+          echo "scan=$scan" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        if: steps.image.outputs.scan == 'true'
+        run: docker build -t tunic-tuner:scan .
+
+      - name: Image scan
+        if: steps.image.outputs.scan == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: tunic-tuner:scan
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          exit-code: '1'

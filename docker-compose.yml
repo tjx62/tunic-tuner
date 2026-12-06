@@ -3,10 +3,10 @@ services:
     build: .
     image: tunic-picker
     ports:
-      - "8812:80"
+      - "8812:8080"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
       interval: 30s
       timeout: 3s
       retries: 3
