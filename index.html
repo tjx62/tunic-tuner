@@ -12,8 +12,11 @@
     --gold:#d3b25a; --gold-dim:#8a7434;
     --ink:#e8e2cf; --muted:#9aa08c; --line:#2a3524;
     --chip-w:#f2f2f2;
+    color-scheme:dark;
   }
   *{box-sizing:border-box}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  button:not(:disabled):active{transform:translateY(1px)}
   html,body{margin:0;padding:0}
   body{
     font-family:"Segoe UI",system-ui,Arial,sans-serif;
@@ -27,13 +30,13 @@
     font-family:Georgia,"Times New Roman",serif;color:var(--gold);letter-spacing:.34em;
     font-size:clamp(26px,4.4vw,40px);margin:8px 0 4px;text-transform:uppercase;font-weight:600;
   }
-  .sub{color:var(--muted);margin:0;font-size:14.5px;max-width:640px;margin:0 auto}
+  .sub{color:var(--muted);font-size:14.5px;max-width:560px;margin:0 auto}
   main{
     display:grid;grid-template-columns:minmax(300px,360px) minmax(340px,1fr);
     gap:18px;max-width:1180px;margin:18px auto 30px;padding:0 16px;
   }
   .rightcol{min-width:0;display:flex;flex-direction:column;gap:14px}
-  #modeswitch{display:flex;gap:8px;flex-wrap:wrap}
+  #modeswitch{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
   .modebtn{
     background:#0b110a;border:1px solid var(--line);color:var(--ink);border-radius:10px;
     padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;min-height:38px;
@@ -41,8 +44,8 @@
   .modebtn:hover{border-color:var(--gold-dim);color:#fff}
   .modebtn.on{background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600}
   .modebtn.on:hover{filter:brightness(1.08);color:#1b1508}
-  #modeswitch{align-items:center}
-  .verlabel{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-left:auto}
+  .verlabel{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+  .vergroup{display:flex;align-items:center;gap:10px}
   .verseg{display:flex}
   .verseg .modebtn{border-radius:0;min-width:56px}
   .verseg .modebtn:first-child{border-radius:10px 0 0 10px}
@@ -53,7 +56,7 @@
     background:radial-gradient(520px 420px at 50% 40%, #7d8f6a 0%, #4a5a3c 60%, #36432b 100%);
   }
   .syncrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
-  .syncrow input{width:20px;height:20px;accent-color:var(--gold);margin:0}
+  .syncrow input{width:18px;height:18px;accent-color:var(--gold);margin:0}
   .syncrow span{color:var(--muted);font-size:12.5px}
   .views{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:520px}
   .views .view{position:relative;min-width:0;min-height:0}
@@ -63,8 +66,8 @@
   .vlabel{position:absolute;top:8px;left:0;right:0;text-align:center;pointer-events:none;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#f3ecd2;text-shadow:0 1px 2px rgba(0,0,0,.7)}
   #modelwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
   #mstatus{
-    position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none;
-    font-size:11px;letter-spacing:.08em;color:#f3ecd2;text-shadow:0 1px 2px rgba(0,0,0,.7);text-transform:none;
+    text-align:center;padding:7px 10px;background:rgba(0,0,0,.35);
+    font-size:11px;letter-spacing:.04em;color:#f3ecd2;
   }
   @media (max-width:860px){.views{grid-template-columns:1fr;grid-template-rows:1fr 1fr;min-height:640px}.views .view+.view{border-left:0;border-top:1px solid rgba(0,0,0,.25)}}
   @media (max-width:860px){main{grid-template-columns:1fr}}
@@ -77,7 +80,6 @@
     font-family:Georgia,serif;color:var(--gold);font-size:13px;letter-spacing:.28em;
     text-transform:uppercase;margin:0 0 14px;font-weight:600;
   }
-  h2 span{color:var(--muted);letter-spacing:.18em}
   .wheel-wrap{position:relative;width:224px;height:224px;margin:0 auto 4px}
   #wheel{width:224px;height:224px;border-radius:50%;cursor:crosshair;touch-action:none;display:block;
     box-shadow:0 0 0 1px #000 inset, 0 8px 26px rgba(0,0,0,.5)}
@@ -91,11 +93,13 @@
     -webkit-appearance:none;appearance:none;flex:1;height:10px;border-radius:6px;outline:none;
     background:linear-gradient(90deg,#000,#fff);box-shadow:0 0 0 1px #000, 0 0 0 2px var(--line);
   }
+  input[type=range]:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--gold);border:2px solid #1b1508;cursor:pointer}
   input[type=range]::-webkit-slider-thumb{
     -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--gold);
     border:2px solid #1b1508;cursor:pointer;
   }
-  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}
+  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
   .preset{
     display:flex;align-items:center;gap:7px;background:#0b110a;border:1px solid var(--line);
     color:var(--ink);border-radius:999px;padding:6px 12px 6px 7px;font-size:12px;cursor:pointer;
@@ -103,7 +107,8 @@
   }
   .preset:hover{border-color:var(--gold-dim)}
   .preset .dot{width:15px;height:15px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6) inset}
-  .hexrow{display:flex;align-items:stretch;border:2px solid var(--line);border-radius:10px;overflow:hidden;margin:6px 0 10px;background:#0b110a}
+  .hexrow{display:flex;align-items:stretch;border:2px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 6px;background:#0b110a}
+  .hexrow:focus-within{border-color:var(--gold)}
   .hexrow.err{border-color:#c0392b;animation:shake .3s}
   @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
   .hexrow .hash{display:flex;align-items:center;padding:0 4px 0 12px;color:var(--gold-dim);font-weight:700;font-size:16px}
@@ -112,11 +117,11 @@
     font-family:Consolas,monospace;font-size:21px;letter-spacing:.28em;padding:11px 8px 11px 2px;text-transform:uppercase;
     min-width:0;
   }
-  .hexnote{font-size:11px;color:var(--muted);margin:2px 2px 12px}
-  .btnrow{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .hexnote{font-size:11.5px;color:var(--muted);margin:0 2px 10px}
+  .btnrow{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
   button.act{
     background:#0b110a;border:1px solid var(--line);color:var(--ink);border-radius:10px;
-    padding:9px 14px;font-size:13px;cursor:pointer;min-height:38px;
+    padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;min-height:38px;
   }
   button.act:hover{border-color:var(--gold-dim);color:#fff}
   button.act.gold{background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600}
@@ -124,37 +129,39 @@
   .qlist{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
   .qrow{display:flex;align-items:center;gap:12px}
   .qrow .chip{width:34px;height:26px;border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
-  .qrow .lab{font-size:11px;color:var(--muted);letter-spacing:.1em;width:110px}
+  .qrow .lab{font-size:12px;color:var(--muted);width:72px}
   .qrow code{font-family:Consolas,monospace;font-size:14px;color:var(--ink)}
   .qrow code.ghost{color:var(--muted)}
-  .note{font-size:11.5px;line-height:1.55;color:var(--muted);margin:14px 0 0}
-  .note b{color:var(--gold);font-weight:600}
+  .note{font-size:12.5px;line-height:1.55;color:var(--muted);margin:14px 0 0}
   .xport{grid-column:1/-1;min-width:0}
-  .liveurl{display:block;margin-top:10px;font-size:12.5px}
-  .liveurl input{margin-left:6px;min-width:240px;background:transparent;color:var(--ink);border:1px solid var(--muted);border-radius:6px;padding:4px 8px}
+  .liveurl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:12.5px}
+  .liveurl input{flex:1 1 200px;min-width:0;max-width:320px;background:#0b110a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit}
   #liveStatus.ok{color:#5fd16a}#liveStatus.bad{color:#e0a040}
   #liveGet a{color:var(--gold)}
   .xport .xsub{font-size:13px;color:var(--muted);margin:0 0 12px}
   .xrows{display:grid;gap:8px;margin:0 0 12px}
   .xrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .xrow .chip{width:34px;height:26px;border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
-  .xrow .lab{font-size:13px;width:110px}
+  .xrow .lab{font-size:13px;width:90px}
   .xrow code{font-family:Consolas,monospace;font-size:15px;color:var(--ink);min-width:72px}
   .xh3{margin:18px 0 6px;font-size:15px}.xh3 span{color:var(--muted,#8a9);font-weight:400;font-size:12px}
   .xjson{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0b110a;font:12.5px/1.45 Consolas,monospace;color:var(--ink);overflow-x:auto;white-space:pre}
   .xhelp{font-size:12.5px;line-height:1.6;color:var(--muted);margin:14px 0 0}
-  .xhelp summary{cursor:pointer;color:var(--gold);min-height:32px}
+  .xhelp summary{cursor:pointer;color:var(--gold);padding:7px 0}
   .xhelp ol{margin:6px 0 0;padding-left:20px}
   .xhelp b{color:var(--ink);font-weight:600}
   .applyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
-  .applyrow .verlabel{min-width:56px;text-align:left}
-  .applyrow .verseg{flex-wrap:wrap}
-  .applyrow .verseg .modebtn{min-width:0}
+  .applyrow .verlabel{min-width:62px}
+  /* separate buttons: they wrap cleanly on a phone, whichever of them the version shows */
+  .applyrow .verseg{flex-wrap:wrap;gap:6px;flex:1 1 220px;min-width:0}
+  .applyrow .verseg .modebtn{min-width:0;border-radius:10px;border-left-width:1px}
+  @media (max-width:520px){.applyrow .verlabel,.applyrow .verseg{flex-basis:100%}}
+  .xhelp a{color:var(--gold)}
   [hidden]{display:none!important}
   .agrp[data-game=soh] [data-g=ra],.agrp[data-game=ra] [data-g=soh]{display:none}
   .tmode{border:0;margin:0 0 12px;padding:0;display:grid;gap:6px}
   .tmode legend{padding:0;margin-bottom:6px;font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
-  .tmode label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
+  .tmode label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:28px}
   .tmode input{width:18px;height:18px;accent-color:var(--gold);margin:0}
   .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
   .slots[hidden]{display:none}
@@ -168,15 +175,16 @@
   .slot code{font-family:Consolas,monospace;font-size:12px;color:var(--muted)}
   .chat{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}
   .chat h3{margin:0 0 8px;font-size:15px}
+  .chat input[type=checkbox]{accent-color:var(--gold)}
   .chat p{margin:0 0 8px}
   .chat .btnrow{margin-bottom:10px}
-  .chat button.act:disabled{opacity:.5;cursor:default}
+  button:disabled{opacity:.5;cursor:default}
   #chatState{color:var(--muted)}#chatState.ok{color:#5fd16a}#chatState.bad{color:#e0a040}
   .chatcode{border:1px solid var(--gold-dim);border-radius:10px;background:#0b110a;padding:10px 12px;margin:0 0 10px}
   .chatcode code{display:block;font:700 22px Consolas,monospace;letter-spacing:.18em;margin:2px 0 6px}
   .chat a{color:var(--gold)}
   .chat details{margin:0 0 10px}
-  .chat summary{cursor:pointer;color:var(--gold);min-height:32px}
+  .chat summary{cursor:pointer;color:var(--gold);padding:7px 0}
   .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 10px;align-items:start}
   .rules>div{display:grid;gap:4px;align-content:end}
   .rules label{display:grid;gap:4px;color:var(--muted);font-size:12px}
@@ -195,7 +203,7 @@
   #chatLog .out{color:var(--muted);font-size:12px}
   #chatLog li.ok .out{color:#5fd16a}
   #chatLog .sw{display:inline-block;width:14px;height:11px;border-radius:3px;margin-left:5px;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
-  footer{text-align:center;color:#565e4c;font-size:11px;padding:8px 0 26px}
+  footer{text-align:center;color:#858d78;font-size:11px;line-height:1.5;padding:8px 16px 26px}
   @media (prefers-reduced-motion:reduce){.hexrow.err{animation:none}}
 </style>
 </head>
@@ -209,12 +217,12 @@
     </g>
   </svg>
   <h1>Tunic Tuner</h1>
-  <p class="sub">Pick a tunic color, see its true in-game shade and try it on Young &amp; Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch or Ship of Harkinian, or let your Twitch chat choose — donate-hex approved.</p>
+  <p class="sub">Pick a tunic color, try it on Young &amp; Adult Link, then send it to your game or let your Twitch chat choose.</p>
 </header>
 
 <main>
   <section class="panel controls" aria-label="Color picker">
-    <h2>Color Picker <span>/ wheel + hex</span></h2>
+    <h2>Color Picker</h2>
 
     <fieldset class="tmode">
       <legend>Tunic colors</legend>
@@ -224,7 +232,7 @@
     <div class="slots" id="slots" hidden role="group" aria-label="Tunic to edit"></div>
 
     <div class="wheel-wrap">
-      <canvas id="wheel" width="448" height="448" aria-label="Color wheel"></canvas>
+      <canvas id="wheel" width="448" height="448" role="img" aria-label="Color wheel (with a keyboard, use Brightness and the hex field)"></canvas>
       <div id="dot"></div>
     </div>
 
@@ -233,40 +241,41 @@
       <input type="range" id="val" min="0" max="100" value="100">
     </div>
 
-    <div class="swatches" id="presets" aria-label="Preset colors"></div>
-
     <div class="hexrow" id="hexrow">
       <span class="hash">#</span>
       <input id="hex" maxlength="6" spellcheck="false" autocomplete="off" placeholder="a8c430" aria-label="Hex color code">
     </div>
-    <p class="hexnote">Type a 6-digit donation hex — what chat sent the streamer.</p>
+    <p class="hexnote">Type a 6-digit hex, such as one from a donation.</p>
 
     <div class="btnrow">
-      <button class="act gold" id="random">Random Color</button>
-      <button class="act" id="copyRaw">Copy Hex</button>
+      <button type="button" class="act gold" id="random">Random Color</button>
+      <button type="button" class="act" id="copyRaw">Copy Hex</button>
     </div>
+
+    <div class="swatches" id="presets" role="group" aria-label="Preset colors"></div>
 
     <div class="qlist">
       <div class="qrow">
-        <span class="chip" id="chipRaw"></span><span class="lab">Donated (R8G8B8)</span><code id="hexRaw" class="ghost">—</code>
+        <span class="chip" id="chipRaw"></span><span class="lab">Donated</span><code id="hexRaw" class="ghost">—</code>
       </div>
       <div class="qrow">
-        <span class="chip" id="chipQ"></span><span class="lab" id="labQ">In-game (R8G8B8)</span><code id="hexQ" class="ghost">—</code>
+        <span class="chip" id="chipQ"></span><span class="lab">In-game</span><code id="hexQ" class="ghost">—</code>
       </div>
     </div>
     <p class="note" id="vernote" hidden></p>
-    </section>
+  </section>
   <div class="rightcol panel">
   <div id="modeswitch">
-    <button id="mode3d" class="modebtn on" title="Real models recolored live">Real model</button>
+    <div class="vergroup">
     <span class="verlabel" id="verlabel">Version</span>
     <div class="verseg" role="group" aria-labelledby="verlabel">
       <button type="button" class="modebtn on" id="ver-n64" data-ver="n64" aria-pressed="true" title="Ocarina of Time (Nintendo 64)">N64</button>
       <button type="button" class="modebtn" id="ver-3ds" data-ver="3ds" aria-pressed="false" title="Ocarina of Time 3D (Nintendo 3DS)">3DS</button>
       <button type="button" class="modebtn" id="ver-remake" data-ver="remake" aria-pressed="false" title="Ocarina of Time remake (Nintendo Switch 2)">Remake</button>
     </div>
+    </div>
+  <label id="syncrow" class="syncrow"><input type="checkbox" id="syncrot" checked> <b>Rotate together</b> <span>both views move as one</span></label>
   </div>
-  <label id="syncrow" class="syncrow"><input type="checkbox" id="syncrot" checked> <b>Rotate together</b> <span>— drag or zoom one view and the other follows</span></label>
   <div id="modelwrap">
     <div class="views">
       <div class="view" id="view-child"><canvas aria-label="Young Link 3D view"></canvas><span class="vlabel">Young Link</span></div>
@@ -277,12 +286,14 @@
 
   </div>
   <section class="panel xport" id="apply" aria-label="Apply to your game">
-    <h2>Apply to your game <span>/ pick where you play</span></h2>
-    <div class="applyrow"><span class="verlabel" id="gamelabel">Game</span>
+    <h2>Apply to your game</h2>
+    <p class="xsub" id="applyNone" hidden>There are no tools yet to send colors to the Remake, so it is a preview only.</p>
+    <div class="applyrow" id="gamerow"><span class="verlabel" id="gamelabel">Game</span>
       <div class="verseg" role="group" aria-labelledby="gamelabel" id="gameseg">
         <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
         <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
         <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
+        <button type="button" class="modebtn" data-game="rando3ds" aria-pressed="false">OoT3D Randomizer</button>
       </div></div>
     <div class="applyrow" id="methodrow"><span class="verlabel" id="methodlabel">Method</span>
       <div class="verseg" role="group" aria-labelledby="methodlabel" id="methodseg"></div></div>
@@ -291,17 +302,17 @@
     <div class="agrp" data-methods="live" data-game="soh" hidden>
     <label class="syncrow"><input type="checkbox" id="liveOn"> <b>Live: connect to the game</b> <span id="liveStatus" role="status">Off</span></label>
     <p class="xsub" id="liveGet" hidden><a href="https://github.com/tjx62/tunic-picker/releases/latest" target="_blank" rel="noopener noreferrer">Download the Tunic Bridge app</a></p>
-    <p class="xsub" id="liveSub"><span data-g="soh">Drag the picker and the tunic in Ship of Harkinian changes with it, in the exact picker color. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</span><span data-g="ra">Drag the picker and the tunic in RetroArch changes with it. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</span></p>
+    <p class="xsub" id="liveSub"><span data-g="soh">The tunics in Ship of Harkinian follow the picker.</span><span data-g="ra">The tunics in RetroArch follow the picker.</span> Needs the small bridge program running on this computer.</p>
     <details class="xhelp">
       <summary>How to set it up</summary>
       <ol>
         <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
-        <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). It uses the exact picker color, no N64 conversion. Untick Live to put the vanilla colors back.</li>
+        <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). Unticking Live puts the vanilla colors back.</li>
         <li>Start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
-        <li>Tick the box above. It says <b>Connected</b> once the bridge reaches the game.</li>
-        <li>The app (including the Docker one on port 8812) only talks to the bridge from your browser, so the bridge runs on the same machine as the browser, not in Docker.<span data-g="ra"> If RetroArch is on another machine, start the bridge with <code>--retroarch HOST:55355</code>.</span></li>
+        <li>Tick <b>Live</b> above. It says <b>Connected</b> once the bridge reaches the game.</li>
+        <li>Run the bridge on the same machine as your browser, not in Docker (even if the app is in Docker).<span data-g="ra"> If RetroArch is on another machine, start the bridge with <code>--retroarch HOST:55355</code>.</span></li>
       </ol>
-      <label class="liveurl">Bridge address <input id="liveUrl" value="http://127.0.0.1:8814" spellcheck="false" aria-label="Bridge address"></label>
+      <label class="liveurl">Bridge address <input id="liveUrl" value="http://127.0.0.1:8814" spellcheck="false"></label>
     </details>
     <div class="chat" id="chat" hidden>
       <h3>Twitch chat</h3>
@@ -318,7 +329,7 @@
         </div>
         <p id="chatReply" role="status" hidden></p>
         <p id="chatErr" role="alert" hidden></p>
-        <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>— viewers type <code id="chatCmd">!tunic red</code></span></label>
+        <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>viewers type <code id="chatCmd">!tunic red</code></span></label>
         <span class="fstate" data-state="enabled" role="status"></span>
         <details id="chatRules">
           <summary>Chat rules</summary>
@@ -386,6 +397,21 @@
         <li><b>One tunic:</b> in the OoT Randomizer (ootrandomizer.com generator or the desktop app) open the <b>Cosmetics</b> tab, find <b>Kokiri Tunic</b>, <b>Goron Tunic</b> and <b>Zora Tunic</b>, pick <b>Custom Color</b> and paste the hex (with or without the #) from its row above.</li>
         <li><b>All at once:</b> press <b>Copy all</b>, paste into a text file saved as <code>tunics.json</code>, then in the Cosmetics tab turn on <b>Cosmetic Plandomizer</b> (<b>Enable Cosmetic Plando</b> on the site) and choose that file.</li>
         <li>The game uses the hex exactly, with no rounding to 5 bits. The randomizer needs a normal Ocarina of Time 1.0 ROM.</li>
+      </ol>
+    </details>
+    </div>
+
+    <div class="agrp" data-methods="hex3ds" hidden>
+    <p class="xsub" id="mode3ds"></p>
+    <div class="xrows" id="rows3ds"></div>
+    <details class="xhelp">
+      <summary>Where to type this</summary>
+      <ol>
+        <li>Open the <b>OoT3D Randomizer</b> app on your 3DS (or in Citra) and go to <b>Personalization Settings &rarr; Cosmetic Settings</b>.</li>
+        <li>Set <b>Custom Tunic Colors</b> to <b>On</b>.</li>
+        <li>Open <b>Kokiri Tunic Color</b>, choose <b>Custom #</b>, press <b>A</b> and type that row's 6 digits (no #). Do the same for <b>Goron</b> and <b>Zora</b>. Young Link has his own <b>Child Tunic Color</b>, which follows Kokiri unless you change it.</li>
+        <li>Choose <b>Generate Randomizer</b>, then start the game. The colors are part of the generated patch.</li>
+        <li>Not tested in the game itself: the steps are checked against the randomizer's <a href="https://github.com/gamestabled/OoT3D_Randomizer" target="_blank" rel="noopener noreferrer">source code</a>.</li>
       </ol>
     </details>
     </div>
@@ -463,7 +489,7 @@
   /* ---------- N64 / 3DS / Remake version ---------- */
   var VERS=['n64','3ds','remake'];
   var NOTES={
-    remake:'<b>Remake note:</b> a preview of your color on the Switch 2 models. Its look is tuned by eye against in-game screenshots, not an exact copy of the game, and the \u201cApply to your game\u201d tools below are for the older games.'
+    remake:'Remake colors are tuned by eye against in-game screenshots, so the game may look a little different.'
   };
   function readSaved(){try{return localStorage.getItem('tunicVersion');}catch(e){return null;}}
   function saveVer(v){try{localStorage.setItem('tunicVersion',v);}catch(e){}}
@@ -608,10 +634,10 @@
       var b=document.getElementById('ver-'+v);
       b.classList.toggle('on',v===version); b.setAttribute('aria-pressed',v===version?'true':'false');
     });
-    document.getElementById('labQ').textContent=version==='3ds'?'In-game (R8G8B8)':'In-game (R8G8B8)';
     var note=document.getElementById('vernote');
-    note.innerHTML=NOTES[version]||'';
+    note.textContent=NOTES[version]||'';
     note.hidden=!NOTES[version];
+    window.dispatchEvent(new Event('tunicversion'));
   }
   function setVersion(v,persist){
     if(VERS.indexOf(v)<0) return;
@@ -724,19 +750,6 @@
 </script>
 <script>
 (function(){
-  /* Mode buttons: the 3D view is the only mode for now. To add one, add a
-     <button class="modebtn"> in #modeswitch and switch views in its handler. */
-  var btns = document.querySelectorAll('#modeswitch > .modebtn');
-  btns.forEach(function(b){
-    b.addEventListener('click', function(){
-      btns.forEach(function(o){ o.classList.toggle('on', o === b); });
-      window.dispatchEvent(new Event('resize'));
-    });
-  });
-})();
-</script>
-<script>
-(function(){
   var X=window.TunicExport, rowsEl=document.getElementById('xrows'), jsonEl=document.getElementById('xjson'), modeEl=document.getElementById('xmode'), rows={};
   X.TUNICS.forEach(function(t){
     var r=document.createElement('div'); r.className='xrow';
@@ -747,7 +760,7 @@
   document.getElementById('xcopyAll').addEventListener('click',function(){ window.tunicCopy(jsonEl.textContent,this); });
   function render(){
     var st=window.tunicColors, hex=X.tunicHexes(st);
-    modeEl.textContent=st.mode==='same'?'Same color for all tunics: all three fields get the same hex.':'Different color per tunic: each field gets its own hex.';
+    modeEl.textContent=st.mode==='same'?'All three fields get the same hex.':'Each field gets its own hex.';
     X.TUNICS.forEach(function(t){ var r=rows[t.key]; r.firstChild.style.background=hex[t.key]; r.querySelector('code').textContent=hex[t.key]; });
     jsonEl.textContent=X.cosmeticsJson(st);
     cheatEl.textContent=X.gamesharkText(st);
@@ -782,12 +795,27 @@
   document.getElementById('sohCopyCmd').addEventListener('click',function(){ window.tunicCopy(X.sohCommands(window.tunicColors),this); });
   function renderSoh(){
     var st=window.tunicColors, hex=X.tunicHexes(st);
-    sm.textContent=st.mode==='same'?'Same color for all tunics: all three entries get the same color.':'Different color per tunic: each entry gets its own color.';
+    sm.textContent=st.mode==='same'?'All three entries get the same color.':'Each entry gets its own color.';
     X.TUNICS.forEach(function(t){ var r=srows[t.key]; r.firstChild.style.background=hex[t.key]; r.querySelector('code').textContent=hex[t.key]; });
     sj.textContent=X.sohConfigJson(st);
   }
   window.tunicColors.addEventListener('change',renderSoh);
   renderSoh();
+  /* OoT3D Randomizer block: its keyboard takes the 6 digits without the # */
+  var r3=document.getElementById('rows3ds'), m3=document.getElementById('mode3ds'), rows3={};
+  X.TUNICS.forEach(function(t){
+    var r=document.createElement('div'); r.className='xrow';
+    r.innerHTML='<span class="chip"></span><span class="lab">'+t.name+'</span><code></code><button type="button" class="act">Copy</button>';
+    r3.appendChild(r); rows3[t.key]=r;
+    r.lastChild.addEventListener('click',function(){ window.tunicCopy(r.querySelector('code').textContent,this); });
+  });
+  function render3ds(){
+    var st=window.tunicColors, hex=X.tunicHexes(st);
+    m3.textContent=st.mode==='same'?'All three settings get the same hex.':'Each setting gets its own hex.';
+    X.TUNICS.forEach(function(t){ var r=rows3[t.key]; r.firstChild.style.background=hex[t.key]; r.querySelector('code').textContent=hex[t.key].replace('#',''); });
+  }
+  window.tunicColors.addEventListener('change',render3ds);
+  render3ds();
 })();
 </script>
 <script>
@@ -869,31 +897,43 @@
 <script>
 (function(){
   'use strict';
-  /* Apply to your game: pick a game, then a method; only that game+method's controls show. */
-  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']]};
-  var gameSeg=document.getElementById('gameseg'), methSeg=document.getElementById('methodseg'), methRow=document.getElementById('methodrow'), tgt=document.getElementById('liveTarget');
-  var game='soh', method='live', saved={};
+  /* Apply to your game: pick a game, then a method; only that game+method's controls show.
+     Only the games of the picked version are offered; a version with none shows just the note. */
+  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']],rando3ds:[['hex3ds','Hex codes']]};
+  var GAMES={n64:['soh','ra','rando'],'3ds':['rando3ds'],remake:[]};
+  var gameSeg=document.getElementById('gameseg'), methSeg=document.getElementById('methodseg'), methRow=document.getElementById('methodrow'), tgt=document.getElementById('liveTarget'), liveOn=document.getElementById('liveOn');
+  var saved={};
   try{ saved=JSON.parse(localStorage.getItem('tunicApply')||'{}')||{}; }catch(e){}
-  if(METHODS[saved.game]) game=saved.game;
+  /* game/method are the person's own picks: what is shown falls back when the version doesn't offer them,
+     and they are only saved on a click, so a look at another version doesn't lose them */
+  var game=saved.game, method=saved.method;
   function has(g,m){ return METHODS[g].some(function(x){return x[0]===m;}); }
-  method=has(game,saved.method)?saved.method:METHODS[game][0][0];
   function render(){
-    [].forEach.call(gameSeg.children,function(b){ var on=b.dataset.game===game; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+    var games=GAMES[window.__version];
+    document.getElementById('applyNone').hidden=games.length>0;
+    document.getElementById('gamerow').hidden=!games.length;
+    var g=games.indexOf(game)>=0?game:games[0];
+    var m=g&&(has(g,method)?method:METHODS[g][0][0]);
+    /* Live off first, while the target still names the game it was connected to (restores SoH) */
+    if(liveOn.checked && games.indexOf('soh')<0){ liveOn.checked=false; liveOn.dispatchEvent(new Event('change')); }
+    [].forEach.call(gameSeg.children,function(b){ var on=b.dataset.game===g; b.hidden=games.indexOf(b.dataset.game)<0; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
     methSeg.textContent='';
-    METHODS[game].forEach(function(m){
-      var b=document.createElement('button'); b.type='button'; b.className='modebtn'+(m[0]===method?' on':''); b.dataset.method=m[0]; b.textContent=m[1]; b.setAttribute('aria-pressed',m[0]===method); methSeg.appendChild(b);
+    (g?METHODS[g]:[]).forEach(function(x){
+      var b=document.createElement('button'); b.type='button'; b.className='modebtn'+(x[0]===m?' on':''); b.dataset.method=x[0]; b.textContent=x[1]; b.setAttribute('aria-pressed',x[0]===m); methSeg.appendChild(b);
     });
-    methRow.hidden=METHODS[game].length<2;
+    methRow.hidden=!g||METHODS[g].length<2;
     [].forEach.call(document.querySelectorAll('#apply [data-methods]'),function(el){
-      el.hidden=el.dataset.methods.split(' ').indexOf(method)<0;
+      el.hidden=el.dataset.methods.split(' ').indexOf(m)<0;
     });
-    [].forEach.call(document.querySelectorAll('#apply .agrp[data-game]'),function(el){ el.dataset.game=game; });
-    var want=game==='soh'?'soh':'retroarch';
-    if(method==='live' && tgt.value!==want){ tgt.value=want; tgt.dispatchEvent(new Event('change')); }
+    if(!g) return;
+    [].forEach.call(document.querySelectorAll('#apply .agrp[data-game]'),function(el){ el.dataset.game=g; });
+    var want=g==='soh'?'soh':'retroarch';
+    if(m==='live' && tgt.value!==want){ tgt.value=want; tgt.dispatchEvent(new Event('change')); }
   }
   function save(){ try{ localStorage.setItem('tunicApply',JSON.stringify({game:game,method:method})); }catch(e){} }
   gameSeg.addEventListener('click',function(e){ var b=e.target.closest('button[data-game]'); if(!b) return; game=b.dataset.game; if(!has(game,method)) method=METHODS[game][0][0]; save(); render(); });
   methSeg.addEventListener('click',function(e){ var b=e.target.closest('button[data-method]'); if(!b) return; method=b.dataset.method; save(); render(); });
+  window.addEventListener('tunicversion',render);
   render();
 })();
 </script>
