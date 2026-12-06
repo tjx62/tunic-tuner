@@ -10,6 +10,8 @@ Pick a tunic color, see its true in-game shade and try it on Young & Adult Link 
 
 An HTTP server is required because the app loads ES modules (three.js) for the real-model viewer.
 
+Security: see [SECURITY.md](SECURITY.md) for how to report a vulnerability and the localhost API threat model.
+
 ## Features
 - HSV color wheel + brightness, donate-style hex input (`#` optional), canon presets (Kokiri/Goron/Zora + fun ones), random
 - **N64 / 3DS / Remake version switch** (next to the model view): swap both Link models between Ocarina of Time (N64), Ocarina of Time 3D and the Switch 2 remake (preview only) without reloading; orbit and tunic color carry over. Default N64; the choice is remembered in the browser. N64 snaps the in-game color to 16-bit R5G5B5; on 3DS the game (and the OoT3D Randomizer's custom tunic colors) use plain 8-bit RRGGBB, so the in-game hex equals your hex
