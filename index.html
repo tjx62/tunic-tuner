@@ -150,6 +150,10 @@
   .applyrow .verlabel{min-width:56px;text-align:left}
   .applyrow .verseg{flex-wrap:wrap}
   .applyrow .verseg .modebtn{min-width:0}
+  /* the game row holds every version's games: round the ends of the ones that show (N64: first three; 3DS: the last alone) */
+  #gameseg .modebtn:nth-child(3){border-radius:0 10px 10px 0;border-left-width:0}
+  #gameseg .modebtn:last-child{border-radius:10px;border-left-width:1px}
+  .xhelp a{color:var(--gold)}
   [hidden]{display:none!important}
   .agrp[data-game=soh] [data-g=ra],.agrp[data-game=ra] [data-g=soh]{display:none}
   .tmode{border:0;margin:0 0 12px;padding:0;display:grid;gap:6px}
@@ -278,11 +282,13 @@
   </div>
   <section class="panel xport" id="apply" aria-label="Apply to your game">
     <h2>Apply to your game <span>/ pick where you play</span></h2>
-    <div class="applyrow"><span class="verlabel" id="gamelabel">Game</span>
+    <p class="xsub" id="applyNone" hidden>There are no tools yet to send colors to the Remake. The Remake models are a preview only.</p>
+    <div class="applyrow" id="gamerow"><span class="verlabel" id="gamelabel">Game</span>
       <div class="verseg" role="group" aria-labelledby="gamelabel" id="gameseg">
         <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
         <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
         <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
+        <button type="button" class="modebtn" data-game="rando3ds" aria-pressed="false">OoT3D Randomizer</button>
       </div></div>
     <div class="applyrow" id="methodrow"><span class="verlabel" id="methodlabel">Method</span>
       <div class="verseg" role="group" aria-labelledby="methodlabel" id="methodseg"></div></div>
@@ -390,6 +396,21 @@
     </details>
     </div>
 
+    <div class="agrp" data-methods="hex3ds" hidden>
+    <p class="xsub" id="mode3ds"></p>
+    <div class="xrows" id="rows3ds"></div>
+    <details class="xhelp">
+      <summary>Where to type this</summary>
+      <ol>
+        <li>Open the <b>OoT3D Randomizer</b> app on your 3DS (or in Citra) and go to <b>Personalization Settings &rarr; Cosmetic Settings</b>.</li>
+        <li>Set <b>Custom Tunic Colors</b> to <b>On</b>.</li>
+        <li>Open <b>Kokiri Tunic Color</b>, choose <b>Custom #</b>, press <b>A</b> and type that row's 6 digits (no #). Do the same for <b>Goron</b> and <b>Zora</b>. Young Link has his own <b>Child Tunic Color</b>, which follows Kokiri unless you change it.</li>
+        <li>Choose <b>Generate Randomizer</b>, then start the game. The colors are part of the generated patch.</li>
+        <li>Not tested in the game itself: the steps are checked against the randomizer's <a href="https://github.com/gamestabled/OoT3D_Randomizer" target="_blank" rel="noopener noreferrer">source code</a>.</li>
+      </ol>
+    </details>
+    </div>
+
     <div class="agrp" data-methods="json cmd" hidden>
     <p class="xsub" id="sohmode"></p>
     <div class="xrows" id="sohrows"></div>
@@ -463,7 +484,7 @@
   /* ---------- N64 / 3DS / Remake version ---------- */
   var VERS=['n64','3ds','remake'];
   var NOTES={
-    remake:'<b>Remake note:</b> a preview of your color on the Switch 2 models. Its look is tuned by eye against in-game screenshots, not an exact copy of the game, and the \u201cApply to your game\u201d tools below are for the older games.'
+    remake:'<b>Remake note:</b> a preview of your color on the Switch 2 models. Its look is tuned by eye against in-game screenshots, not an exact copy of the game.'
   };
   function readSaved(){try{return localStorage.getItem('tunicVersion');}catch(e){return null;}}
   function saveVer(v){try{localStorage.setItem('tunicVersion',v);}catch(e){}}
@@ -612,6 +633,7 @@
     var note=document.getElementById('vernote');
     note.innerHTML=NOTES[version]||'';
     note.hidden=!NOTES[version];
+    window.dispatchEvent(new Event('tunicversion'));
   }
   function setVersion(v,persist){
     if(VERS.indexOf(v)<0) return;
@@ -788,6 +810,21 @@
   }
   window.tunicColors.addEventListener('change',renderSoh);
   renderSoh();
+  /* OoT3D Randomizer block: its keyboard takes the 6 digits without the # */
+  var r3=document.getElementById('rows3ds'), m3=document.getElementById('mode3ds'), rows3={};
+  X.TUNICS.forEach(function(t){
+    var r=document.createElement('div'); r.className='xrow';
+    r.innerHTML='<span class="chip"></span><span class="lab">'+t.name+'</span><code></code><button type="button" class="act">Copy</button>';
+    r3.appendChild(r); rows3[t.key]=r;
+    r.lastChild.addEventListener('click',function(){ window.tunicCopy(r.querySelector('code').textContent,this); });
+  });
+  function render3ds(){
+    var st=window.tunicColors, hex=X.tunicHexes(st);
+    m3.textContent=st.mode==='same'?'Same color for all tunics: all three settings get the same hex.':'Different color per tunic: each setting gets its own hex.';
+    X.TUNICS.forEach(function(t){ var r=rows3[t.key]; r.firstChild.style.background=hex[t.key]; r.querySelector('code').textContent=hex[t.key].replace('#',''); });
+  }
+  window.tunicColors.addEventListener('change',render3ds);
+  render3ds();
 })();
 </script>
 <script>
@@ -869,31 +906,43 @@
 <script>
 (function(){
   'use strict';
-  /* Apply to your game: pick a game, then a method; only that game+method's controls show. */
-  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']]};
-  var gameSeg=document.getElementById('gameseg'), methSeg=document.getElementById('methodseg'), methRow=document.getElementById('methodrow'), tgt=document.getElementById('liveTarget');
-  var game='soh', method='live', saved={};
+  /* Apply to your game: pick a game, then a method; only that game+method's controls show.
+     Only the games of the picked version are offered; a version with none shows just the note. */
+  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']],rando3ds:[['hex3ds','Hex codes']]};
+  var GAMES={n64:['soh','ra','rando'],'3ds':['rando3ds'],remake:[]};
+  var gameSeg=document.getElementById('gameseg'), methSeg=document.getElementById('methodseg'), methRow=document.getElementById('methodrow'), tgt=document.getElementById('liveTarget'), liveOn=document.getElementById('liveOn');
+  var saved={};
   try{ saved=JSON.parse(localStorage.getItem('tunicApply')||'{}')||{}; }catch(e){}
-  if(METHODS[saved.game]) game=saved.game;
+  /* game/method are the person's own picks: what is shown falls back when the version doesn't offer them,
+     and they are only saved on a click, so a look at another version doesn't lose them */
+  var game=saved.game, method=saved.method;
   function has(g,m){ return METHODS[g].some(function(x){return x[0]===m;}); }
-  method=has(game,saved.method)?saved.method:METHODS[game][0][0];
   function render(){
-    [].forEach.call(gameSeg.children,function(b){ var on=b.dataset.game===game; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+    var games=GAMES[window.__version];
+    document.getElementById('applyNone').hidden=games.length>0;
+    document.getElementById('gamerow').hidden=!games.length;
+    var g=games.indexOf(game)>=0?game:games[0];
+    var m=g&&(has(g,method)?method:METHODS[g][0][0]);
+    /* Live off first, while the target still names the game it was connected to (restores SoH) */
+    if(liveOn.checked && games.indexOf('soh')<0){ liveOn.checked=false; liveOn.dispatchEvent(new Event('change')); }
+    [].forEach.call(gameSeg.children,function(b){ var on=b.dataset.game===g; b.hidden=games.indexOf(b.dataset.game)<0; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
     methSeg.textContent='';
-    METHODS[game].forEach(function(m){
-      var b=document.createElement('button'); b.type='button'; b.className='modebtn'+(m[0]===method?' on':''); b.dataset.method=m[0]; b.textContent=m[1]; b.setAttribute('aria-pressed',m[0]===method); methSeg.appendChild(b);
+    (g?METHODS[g]:[]).forEach(function(x){
+      var b=document.createElement('button'); b.type='button'; b.className='modebtn'+(x[0]===m?' on':''); b.dataset.method=x[0]; b.textContent=x[1]; b.setAttribute('aria-pressed',x[0]===m); methSeg.appendChild(b);
     });
-    methRow.hidden=METHODS[game].length<2;
+    methRow.hidden=!g||METHODS[g].length<2;
     [].forEach.call(document.querySelectorAll('#apply [data-methods]'),function(el){
-      el.hidden=el.dataset.methods.split(' ').indexOf(method)<0;
+      el.hidden=el.dataset.methods.split(' ').indexOf(m)<0;
     });
-    [].forEach.call(document.querySelectorAll('#apply .agrp[data-game]'),function(el){ el.dataset.game=game; });
-    var want=game==='soh'?'soh':'retroarch';
-    if(method==='live' && tgt.value!==want){ tgt.value=want; tgt.dispatchEvent(new Event('change')); }
+    if(!g) return;
+    [].forEach.call(document.querySelectorAll('#apply .agrp[data-game]'),function(el){ el.dataset.game=g; });
+    var want=g==='soh'?'soh':'retroarch';
+    if(m==='live' && tgt.value!==want){ tgt.value=want; tgt.dispatchEvent(new Event('change')); }
   }
   function save(){ try{ localStorage.setItem('tunicApply',JSON.stringify({game:game,method:method})); }catch(e){} }
   gameSeg.addEventListener('click',function(e){ var b=e.target.closest('button[data-game]'); if(!b) return; game=b.dataset.game; if(!has(game,method)) method=METHODS[game][0][0]; save(); render(); });
   methSeg.addEventListener('click',function(e){ var b=e.target.closest('button[data-method]'); if(!b) return; method=b.dataset.method; save(); render(); });
+  window.addEventListener('tunicversion',render);
   render();
 })();
 </script>
