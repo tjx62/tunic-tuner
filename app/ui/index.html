@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunic Bridge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <svg class="triforce" viewBox="0 0 60 54" aria-hidden="true">
+    <g fill="#d3b25a"><path d="M30 0 L44 26 L16 26 Z"/><path d="M14 30 L28 52 L0 52 Z"/><path d="M46 30 L60 52 L32 52 Z"/></g>
+  </svg>
+  <h1>Tunic Bridge</h1>
+  <p class="sub">Sends the colors from the Tunic Tint picker into your game.</p>
+</header>
+
+<main>
+  <section class="panel wide update" id="update" role="status" hidden>
+    <strong id="updateText"></strong>
+    <a id="updateLink" target="_blank" rel="noopener noreferrer">Get the update</a>
+  </section>
+
+  <section class="panel" aria-labelledby="gameTitle">
+    <h2 id="gameTitle">Game</h2>
+    <div class="seg" role="group" aria-label="Game target">
+      <button type="button" class="modebtn" data-target="soh" disabled>Ship of Harkinian</button>
+      <button type="button" class="modebtn" data-target="retroarch" disabled>RetroArch</button>
+    </div>
+    <p class="error" id="targetError" role="alert"></p>
+    <div class="status" id="game" role="status">
+      <strong id="gameText">Checking…</strong><span id="gameHint"></span>
+    </div>
+    <h3>Browser link</h3>
+    <div class="status" id="link" role="status">
+      <strong id="linkText">Checking…</strong><span id="linkHint"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="connTitle">
+    <h2 id="connTitle">Connection</h2>
+    <form id="form" novalidate>
+      <label for="sail_port">Sail port <span>(Ship of Harkinian; 0 = off)</span></label>
+      <input id="sail_port" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="sail_portError">
+      <p class="error" id="sail_portError"></p>
+      <label for="retroarch">RetroArch address <span>(host:port)</span></label>
+      <input id="retroarch" autocomplete="off" spellcheck="false" aria-describedby="retroarchError">
+      <p class="error" id="retroarchError"></p>
+      <div class="saverow">
+        <button type="submit" class="act" id="save" disabled>Save</button>
+        <span id="saveMessage" role="status"></span>
+      </div>
+      <p class="restart" id="restart" hidden>Saved settings are not in use yet. Quit Tunic Bridge and open it again.</p>
+    </form>
+  </section>
+
+  <section class="panel wide" aria-labelledby="appTitle">
+    <h2 id="appTitle">App</h2>
+    <label class="toggle"><input type="checkbox" id="startWithOs" disabled> <b id="startLabel">Start with Windows</b></label>
+    <p class="error" id="startError" role="alert"></p>
+    <div class="saverow">
+      <button type="button" class="act" id="checkUpdate">Check for updates</button>
+      <span id="version"></span>
+      <span id="checkMessage" role="status"></span>
+    </div>
+  </section>
+
+  <section class="panel wide" aria-labelledby="logTitle">
+    <h2 id="logTitle">Live log</h2>
+    <pre id="log" tabindex="0" aria-label="Recent bridge log lines"></pre>
+  </section>
+
+  <section class="panel wide soon" id="chat" aria-labelledby="chatTitle">
+    <h2 id="chatTitle">Twitch chat <span>(coming soon)</span></h2>
+    <p>Letting your chat pick the tunic colors will live here.</p>
+  </section>
+</main>
+<script src="/logic.js"></script>
+<script src="/page.js"></script>
+</body>
+</html>

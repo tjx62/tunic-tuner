@@ -133,6 +133,7 @@
   .liveurl{display:block;margin-top:10px;font-size:12.5px}
   .liveurl input{margin-left:6px;min-width:240px;background:transparent;color:var(--ink);border:1px solid var(--muted);border-radius:6px;padding:4px 8px}
   #liveStatus.ok{color:#5fd16a}#liveStatus.bad{color:#e0a040}
+  #liveGet a{color:var(--gold)}
   .xport .xsub{font-size:13px;color:var(--muted);margin:0 0 12px}
   .xrows{display:grid;gap:8px;margin:0 0 12px}
   .xrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -289,6 +290,7 @@
 
     <div class="agrp" data-methods="live" data-game="soh" hidden>
     <label class="syncrow"><input type="checkbox" id="liveOn"> <b>Live: connect to the game</b> <span id="liveStatus" role="status">Off</span></label>
+    <p class="xsub" id="liveGet" hidden><a href="https://github.com/tjx62/tunic-picker/releases/latest" target="_blank" rel="noopener noreferrer">Download the Tunic Bridge app</a></p>
     <p class="xsub" id="liveSub"><span data-g="soh">Drag the picker and the tunic in Ship of Harkinian changes with it, in the exact picker color. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</span><span data-g="ra">Drag the picker and the tunic in RetroArch changes with it. Same or per-tunic mode is followed. Needs the small bridge running next to the app.</span></p>
     <details class="xhelp">
       <summary>How to set it up</summary>
@@ -799,7 +801,9 @@
      GET /state asked before it is thrown away. */
   var C=window.TunicChat, seen=null, seq=0, followT=null, following=false, run=0, FOLLOW_MS=1000;
   function base(){ return urlEl.value.replace(/\/+$/,''); }
-  function say(t,c){ st.textContent=t; st.className=c||''; }
+  var getEl=document.getElementById('liveGet');
+  /* noBridge: nothing answered, so offer the app download next to the message */
+  function say(t,c,noBridge){ st.textContent=t; st.className=c||''; getEl.hidden=!noBridge; }
   function body(){ return JSON.stringify(X.tunicHexes(window.tunicColors)); }
   function send(){
     if(!on.checked) return;
@@ -826,7 +830,7 @@
         else { last=null; say('Waiting for SoH (Network > Sail > Enable)','bad'); }
       } else if(j.retroarch){ say('Connected','ok'); if(last!==body()) send(); }
       else { last=null; say('RetroArch not found (network commands on? game running?)','bad'); }
-    }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start tools/live_bridge.py)','bad'); } })
+    }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start tools/live_bridge.py)','bad',true); } })
     .then(function(){ if(on.checked) pollT=setTimeout(poll,tgt.value==='soh'?1000:2000); });
   }
   function restoreSoh(){
