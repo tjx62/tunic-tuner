@@ -1,0 +1,5 @@
+name: tunic-tuner CodeQL config
+paths-ignore:
+  - vendor/**
+  - app3d.js
+  - '**/*.glb'
