@@ -2,7 +2,7 @@
 import json, os, sys, threading, time
 
 from .chat_rules import ChatRules, Config, ConfigError
-from .replies import ReplyGate, compose
+from .replies import ReplyGate, compose, refusal_key
 from .twitch_auth import CLIENT_ID, AuthError, TokenStore, TwitchAuth, default_config_dir, write_private_json
 from .twitch_chat import TwitchChat
 
@@ -87,14 +87,27 @@ class TwitchService:
         return action
 
     def reply(self, message, action):
-        """Answers in chat, if the settings, the sign-in and the send limits allow."""
+        """Answers in chat, if the settings, the sign-in and the send limits allow, and logs what happened."""
+        self.rules.note_reply(action, self._reply(message, action))
+
+    def _reply(self, message, action):
+        """-> 'sent', 'skipped: ...' or 'failed: send error'."""
         config = self.rules.config
         # the bridge posts as the signed-in account: skip only its own replies, so the streamer is answered too
         if message.user == (self.auth.login_name() or '').lower() and self.gate.is_ours(message.text):
-            return
+            return 'skipped: own reply'
         text = compose(action, message, config)
-        if text and self.chat.can_post() and self.gate.allow(message.user, text, config.reply_user_cooldown):
-            self.chat.say(text, message.id)
+        if not text:
+            return 'skipped: off'
+        if not self.chat.can_post():
+            return 'skipped: cannot post'
+        if action.kind in ('set', 'reset'):
+            held = self.gate.allow(message.user, text, config.reply_user_cooldown)
+        else:
+            held = self.gate.allow(message.user, text, config.reply_refusal_cooldown, refusal_key(action, text))
+        if held:
+            return 'skipped: ' + held
+        return 'sent' if self.chat.say(text, message.id) else 'failed: send error'
 
     def status(self):
         chat = self.chat.status()

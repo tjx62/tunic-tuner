@@ -10,6 +10,7 @@ from collections import deque
 SEND_INTERVAL = 2.0       # seconds between any two replies: at most 16 in 30 s. Extra replies are dropped, not queued.
 VALUE_LIMIT = 16          # characters of the viewer's own text that may be echoed
 MESSAGE_LIMIT = 480       # Twitch messages are short; keep replies to one line well under the cap
+REFUSALS_PER_WINDOW = 3   # different refusals one viewer can be told within reply_refusal_cooldown
 
 # By Action.code (the refusal kinds of chat_rules.REFUSALS). Every reply starts with "@name ".
 TEXTS = {
@@ -65,28 +66,47 @@ def compose(action, message, config):
 
 
 class ReplyGate:
-    """One reply per viewer per `user_cooldown` seconds, and one in all per SEND_INTERVAL."""
+    """Who gets a reply: one in all per SEND_INTERVAL, and per viewer two separate budgets.
+    Success: one per `cooldown` seconds. Refusals: within `cooldown` seconds the same one only once, and at
+    most REFUSALS_PER_WINDOW different ones, so a viewer still learns of a new mistake."""
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.Lock()
-        self.users = {}                 # user -> time of their last reply
+        self.successes = {}             # user -> time of their last success reply
+        self.refusals = {}              # user -> [(time, what), ...] of their recent refusal replies
         self.last = None
         self.sent = deque(maxlen=20)    # recent reply texts, to know our own if they come back
 
-    def allow(self, user, text, user_cooldown):
-        """True = send it now (and it is counted)."""
+    def allow(self, user, text, cooldown, refusal=None):
+        """`refusal`: what was refused (see refusal_key), or None for a success reply.
+        -> None = send it now (and it is counted), else 'viewer limit' or 'send limit'."""
         with self.lock:
             now, user = self.clock(), user.lower()
+            if refusal is None:
+                held = user in self.successes and now - self.successes[user] < cooldown
+            else:
+                recent = [r for r in self.refusals.get(user, ()) if now - r[0] < cooldown]
+                held = len(recent) >= REFUSALS_PER_WINDOW or any(what == refusal for _, what in recent)
+            if held:
+                return 'viewer limit'
             if self.last is not None and now - self.last < SEND_INTERVAL:
-                return False
-            if user in self.users and now - self.users[user] < user_cooldown:
-                return False
-            self.users = {u: t for u, t in self.users.items() if now - t < user_cooldown}
-            self.users[user] = self.last = now
+                return 'send limit'
+            if refusal is None:
+                self.successes = {u: t for u, t in self.successes.items() if now - t < cooldown}
+                self.successes[user] = now
+            else:
+                self.refusals = {u: r for u, r in self.refusals.items() if now - r[-1][0] < cooldown}
+                self.refusals[user] = recent + [(now, refusal)]
+            self.last = now
             self.sent.append(text)
-            return True
+            return None
 
     def is_ours(self, text):
         with self.lock:
             return text in self.sent
+
+
+def refusal_key(action, text):
+    """What makes two refusal replies the same one. A cooldown's seconds count down, so only its kind counts."""
+    return action.code if action.code in ('cooldown', 'global_cooldown') else text
