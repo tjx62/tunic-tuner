@@ -62,6 +62,7 @@ globalThis.TunicChat = (function () {
     var kinds = {};
     REPLY_KINDS.forEach(function (k) { kinds[k[0]] = (c.reply_kinds || []).indexOf(k[0]) >= 0; });
     return {
+      enabled: !!c.enabled,
       reply_on_errors: !!c.reply_on_errors,
       reply_on_success: !!c.reply_on_success,
       kinds: kinds,
@@ -75,31 +76,126 @@ globalThis.TunicChat = (function () {
     };
   }
 
-  /* The editor's fields over the bridge's config (PUT replaces everything, so fields without a control are kept).
-     -> {config} or {errors: [...]}. The bridge checks again and its message is shown too. */
-  function configFromForm(base, form) {
-    var errors = [], c = {};
-    Object.keys(base).forEach(function (k) { c[k] = base[k]; });
-    var prefix = String(form.prefix).trim();
-    if (!prefix || /\s/.test(prefix)) errors.push('Command prefix must be one word.');
-    c.prefix = prefix;
-    c.mods_only = !!form.mods_only;
-    [['user_cooldown', 'Per-viewer cooldown', false], ['global_cooldown', 'Global cooldown', false],
-     ['max_per_minute', 'Changes per minute', true]].forEach(function (f) {
-      var raw = String(form[f[0]]).trim(), n = Number(raw);
-      if (!raw || !isFinite(n) || n < 0 || (f[2] && Math.floor(n) !== n)) {
-        errors.push(f[1] + (f[2] ? ' must be a whole number, 0 or more.' : ' must be a number, 0 or more.'));
-      }
-      c[f[0]] = n;
-    });
-    if (base.reply_kinds) {   /* an older bridge would refuse settings it doesn't know */
-      c.reply_on_errors = !!form.reply_on_errors;
-      c.reply_on_success = !!form.reply_on_success;
-      c.reply_kinds = REPLY_KINDS.map(function (k) { return k[0]; }).filter(function (k) { return form.kinds[k]; });
+  var NUMBERS = { user_cooldown: false, global_cooldown: false, max_per_minute: true };   /* true = whole numbers only */
+  /* one saveable setting each: a control, or a group of checkboxes that is one setting */
+  var FIELDS = ['enabled', 'prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'tunics', 'mods_only',
+                'block_dark', 'reply_on_errors', 'reply_on_success', 'kinds'];
+
+  /* -> why this field's value can't be sent, or null */
+  function fieldError(form, field) {
+    if (field === 'prefix') {
+      var prefix = String(form.prefix).trim();
+      return !prefix || /\s/.test(prefix) ? 'Must be one word.' : null;
     }
-    c.allowed_tunics = TUNICS.filter(function (t) { return form.tunics[t]; });
-    c.min_luminance = form.block_dark ? (base.min_luminance > 0 ? base.min_luminance : DARK) : 0;
-    return errors.length ? { errors: errors } : { config: c };
+    if (!(field in NUMBERS)) return null;
+    var whole = NUMBERS[field];
+    var raw = String(form[field]).trim(), n = Number(raw);
+    if (raw && isFinite(n) && n >= 0 && (!whole || Math.floor(n) === n)) return null;
+    /* short: the field's label names it, and one line doesn't push the page around */
+    return whole ? 'Must be a whole number, 0 or more.' : 'Must be a number, 0 or more.';
+  }
+
+  /* Only these (valid) fields of the editor over the bridge's config: PUT replaces everything, so the rest is
+     kept as the bridge has it. -> a new config */
+  function applyFields(base, form, fields) {
+    var c = {};
+    Object.keys(base).forEach(function (k) { c[k] = base[k]; });
+    fields.forEach(function (f) {
+      if (f === 'prefix') c.prefix = String(form.prefix).trim();
+      else if (f in NUMBERS) c[f] = Number(String(form[f]).trim());
+      else if (f === 'enabled' || f === 'mods_only') c[f] = !!form[f];
+      else if (f === 'tunics') c.allowed_tunics = TUNICS.filter(function (t) { return form.tunics[t]; });
+      else if (f === 'block_dark') c.min_luminance = form.block_dark ? (base.min_luminance > 0 ? base.min_luminance : DARK) : 0;
+      else if (!base.reply_kinds) return;   /* an older bridge would refuse settings it doesn't know */
+      else if (f === 'kinds') c.reply_kinds = REPLY_KINDS.map(function (k) { return k[0]; }).filter(function (k) { return form.kinds[k]; });
+      else c[f] = !!form[f];
+    });
+    return c;
+  }
+
+  /* Saves the editor's fields as they change.
+     o: read() -> the form; load() -> Promise(config); save(config) -> Promise(saved config);
+        state(field, 'saving'|'saved'|'error', message); saved(config); delay (ms), setTimeout, clearTimeout.
+     A rejection with .status 0 (no answer) is tried again on retry(); any other waits for another edit. */
+  function autosave(o) {
+    var delay = o.delay === undefined ? 500 : o.delay;
+    var later = o.setTimeout || function (f, ms) { return setTimeout(f, ms); };
+    var cancel = o.clearTimeout || function (t) { clearTimeout(t); };
+    var dirty = {}, busy = false, stopped = false, saves = 0;   /* dirty[field] = {version, timer, ready, stuck} */
+
+    function edit(field, now) {
+      var d = dirty[field] || (dirty[field] = { version: 0 });
+      d.version++; d.ready = false; d.stuck = false;
+      cancel(d.timer); d.timer = null;
+      o.state(field, null);
+      if (now) flush(field); else d.timer = later(function () { flush(field); }, delay);
+    }
+
+    function flush(field) {
+      var d = dirty[field];
+      cancel(d.timer); d.timer = null;
+      var error = fieldError(o.read(), field);
+      if (error) { o.state(field, 'error', error); return; }
+      d.ready = true;
+      o.state(field, 'saving');
+      run();
+    }
+
+    /* blur or Enter: don't wait out the pause */
+    function commit(field) {
+      if (dirty[field] && dirty[field].timer !== null) flush(field);
+    }
+
+    /* the bridge answers again */
+    function retry() {
+      var any = false;
+      Object.keys(dirty).forEach(function (f) { if (dirty[f].stuck) { dirty[f].stuck = false; dirty[f].ready = true; any = true; } });
+      if (any) run();
+    }
+
+    /* one PUT at a time; what changes meanwhile goes in the next */
+    function run() {
+      if (busy || stopped) return;
+      var fields = Object.keys(dirty).filter(function (f) { return dirty[f].ready; });
+      if (!fields.length) return;
+      var form = o.read(), versions = {};
+      fields.forEach(function (f) { versions[f] = dirty[f].version; dirty[f].ready = false; o.state(f, 'saving'); });
+      busy = true;
+      var unchanged = function (f) { return dirty[f] && dirty[f].version === versions[f]; };
+      o.load().then(function (base) {
+        return stopped ? null : o.save(applyFields(base, form, fields));
+      }).then(function (saved) {
+        if (stopped) return;
+        var done = fields.filter(unchanged);
+        done.forEach(function (f) { delete dirty[f]; });
+        busy = false; saves++;
+        o.saved(saved);
+        done.forEach(function (f) { o.state(f, 'saved'); });
+        run();
+      }, function (err) {
+        if (stopped) return;
+        busy = false;
+        var failed = fields.filter(unchanged);
+        /* the bridge's message starts with the setting's name: blame that one, and send the others again */
+        var named = String(err.message).split(/[ :]/)[0];
+        named = { allowed_tunics: 'tunics', reply_kinds: 'kinds', min_luminance: 'block_dark' }[named] || named;
+        var blamed = failed.indexOf(named) >= 0;
+        failed.forEach(function (f) {
+          if (blamed && f !== named) { dirty[f].ready = true; return; }
+          dirty[f].stuck = err.status === 0;
+          o.state(f, 'error', 'Not saved: ' + err.message);
+        });
+        run();
+      });
+    }
+
+    return {
+      edit: edit, commit: commit, retry: retry,
+      isDirty: function (field) { return !!dirty[field]; },
+      busy: function () { return busy; },
+      saves: function () { return saves; },
+      stop: function () { stopped = true; Object.keys(dirty).forEach(function (f) { cancel(dirty[f].timer); }); }
+    };
   }
 
   /* One GET /chat/recent entry -> {who, what, outcome, ok, colors: ['#rrggbb'], time} (all plain text) */
@@ -110,6 +206,8 @@ globalThis.TunicChat = (function () {
     if (e.result === 'set') outcome = 'Applied to ' + (names.length === TUNICS.length ? 'all tunics' : names.join(', '));
     else if (e.result === 'reset') outcome = 'Applied: back to the game’s colors';
     else outcome = 'Refused: ' + (e.reason || e.result);
+    if (e.reply === 'sent') outcome += ' · Reply sent';
+    else if (e.reply) outcome += ' · No reply (' + String(e.reply).replace(/^(skipped|failed): /, '') + ')';
     return { who: String(e.display_name || e.user), what: String(e.text), outcome: outcome,
              ok: e.result === 'set' || e.result === 'reset', colors: colors, time: e.time };
   }
@@ -148,6 +246,7 @@ globalThis.TunicChat = (function () {
   }
 
   return { TUNICS: TUNICS, VANILLA: VANILLA, DARK: DARK, REPLY_KINDS: REPLY_KINDS, statusView: statusView, safeUrl: safeUrl,
-           formFromConfig: formFromConfig, configFromForm: configFromForm, describeEntry: describeEntry,
+           formFromConfig: formFromConfig, FIELDS: FIELDS, fieldError: fieldError,
+           applyFields: applyFields, autosave: autosave, describeEntry: describeEntry,
            recentRows: recentRows, stateChanges: stateChanges, followPicker: followPicker };
 })();

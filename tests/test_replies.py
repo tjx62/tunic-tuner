@@ -2,7 +2,7 @@ import os, tempfile, unittest
 
 from bridge import Core
 from bridge.chat_rules import REFUSALS, Action, ChatRules, Config, ConfigError, Message
-from bridge.replies import SEND_INTERVAL, TEXTS, ReplyGate, compose, safe_value
+from bridge.replies import SEND_INTERVAL, TEXTS, ReplyGate, compose, refusal_key, safe_value
 from bridge.twitch_auth import TokenStore, TwitchAuth
 from bridge.twitch_chat import TwitchChat
 from bridge.twitch_service import SIGN_IN_AGAIN, TwitchService
@@ -85,19 +85,48 @@ class Wording(unittest.TestCase):
     def test_gate(self):
         now = [0.0]
         gate = ReplyGate(lambda: now[0])
-        self.assertTrue(gate.allow('a', 'x', 30))
-        self.assertFalse(gate.allow('b', 'x', 30))       # overall limit
+        self.assertIsNone(gate.allow('a', 'x', 30))
+        self.assertEqual(gate.allow('b', 'x', 30), 'send limit')
         now[0] = SEND_INTERVAL
-        self.assertTrue(gate.allow('b', 'x', 30))        # the dropped one did not use b's turn
+        self.assertIsNone(gate.allow('b', 'x', 30))              # the dropped one did not use b's turn
         now[0] = 29
-        self.assertFalse(gate.allow('A', 'x', 30))
+        self.assertEqual(gate.allow('A', 'x', 30), 'viewer limit')
         now[0] = 30
-        self.assertTrue(gate.allow('a', 'x', 30))
+        self.assertIsNone(gate.allow('a', 'x', 30))
         sent = 0
-        for i in range(600):                             # a flood: 10 viewers a second for a minute
+        for i in range(600):                                     # a flood: 10 viewers a second for a minute
             now[0] = 100 + i / 10
-            sent += gate.allow('u%d' % i, 'x', 30)
+            sent += gate.allow('u%d' % i, 'x', 30) is None
         self.assertLessEqual(sent, 30)
+
+    def test_gate_refusals(self):
+        now = [0.0]
+        gate = ReplyGate(lambda: now[0])
+
+        def at(when, what, user='a'):
+            now[0] = when
+            return gate.allow(user, what or 'ok', 30 if what is None else 10, what)
+        self.assertIsNone(at(0, None))                           # a success...
+        self.assertIsNone(at(3, 'bad'))                          # ...never blocks the next refusal
+        self.assertEqual(at(6, 'bad'), 'viewer limit')           # the same one again
+        self.assertIsNone(at(9, 'cooldown'))                     # a different one is explained
+        self.assertIsNone(at(11, 'usage'))
+        self.assertEqual(at(12, 'mods_only'), 'viewer limit')    # but only 3 in the window
+        self.assertIsNone(at(14, 'bad'))                         # 'bad' at 3 has aged out
+        self.assertEqual(at(31, None, 'b'), None)
+        self.assertEqual(at(32, 'bad', 'b'), 'send limit')
+        self.assertIsNone(at(33, 'bad', 'b'))                    # a dropped refusal is not counted
+
+    def test_cooldown_countdown_is_one_refusal(self):
+        first, later = (Action('rejected', code='cooldown', detail={'seconds': s}) for s in (20, 15))
+        self.assertEqual(refusal_key(first, 'wait 20'), refusal_key(later, 'wait 15'))
+
+    def test_refusal_cooldown_setting(self):
+        # a chat.json from before it: the old setting is kept and the new one gets its default
+        old = Config.from_dict({'reply_user_cooldown': 30})
+        self.assertEqual((old.reply_user_cooldown, old.reply_refusal_cooldown), (30, 10))
+        with self.assertRaises(ConfigError):
+            Config(reply_refusal_cooldown=-1)
 
 
 class Posting(unittest.TestCase):
@@ -147,11 +176,33 @@ class Posting(unittest.TestCase):
 
     def test_limits_per_viewer_and_overall(self):
         client = self.join()
-        for when, user, sends in ((0, 'a', 1), (1, 'b', 0), (2, 'b', 1), (20, 'a', 0), (30, 'a', 1)):
+        for when, user, sends in ((0, 'a', 1), (1, 'b', 0), (2, 'b', 1), (9, 'a', 0), (10, 'a', 1)):
             self.now = when
             client.say(user, '!tunic nope', tags=';id=m1')
             lines = self.next_lines(client, sends)
             self.assertEqual(len(lines), sends, (when, user))
+
+    def test_a_refusal_right_after_a_success_is_answered(self):
+        """The live bug: "!tunic green" answered, then "!tunic ff88" within 30 s got nothing."""
+        self.service.set_config({'reply_on_success': True})
+        client = self.join()
+        client.say('viewer', '!tunic green')
+        self.assertIn('set to #008000', self.next_lines(client)[0])
+        self.now = 9
+        client.say('viewer', '!tunic ff88')
+        self.assertIn("not a color: 'ff88'", self.next_lines(client)[0])
+
+    def test_the_log_says_what_became_of_each_reply(self):
+        client = self.join()
+        for when, text, sends in ((0, '!tunic ff88', 1), (3, '!tunic ff88', 0), (11, '!tunic nope', 1),
+                                  (12, '!tunic', 0), (20, '!tunic red', 0)):
+            self.now = when
+            client.say('viewer', text)
+            self.next_lines(client, sends)
+        client.say('viewer', 'hello')
+        self.next_lines(client, 0)
+        self.assertEqual([e['reply'] for e in self.service.rules.log()],
+                         ['sent', 'skipped: viewer limit', 'sent', 'skipped: send limit', 'skipped: off'])
 
     def test_off_and_success(self):
         client = self.join()
@@ -166,7 +217,7 @@ class Posting(unittest.TestCase):
                          ['@reply-parent-msg-id=z PRIVMSG #streamer :@Viewer Zora tunic set to #0000FF'])
 
     def test_the_signed_in_account_is_answered_but_not_its_own_replies(self):
-        self.service.set_config({'prefix': '@streamer', 'reply_user_cooldown': 0})
+        self.service.set_config({'prefix': '@streamer', 'reply_refusal_cooldown': 0})
         client = self.join()
         client.say('streamer', '@streamer nope')
         sent = self.next_lines(client)[0].split(' :', 1)[1]
@@ -212,6 +263,7 @@ class OldSignIn(unittest.TestCase):
         client.say('viewer', '!tunic red')
         self.handled(2)
         self.assertEqual(self.next_lines(client, 0), [])
+        self.assertEqual(self.service.rules.log()[0]['reply'], 'skipped: cannot post')
         self.assertEqual(self.game.calls[0][0], 'soh')
         self.assertFalse(self.service.status()['can_reply'])
         self.assertEqual(self.auth.tokens()['scopes'], ['chat:read'])   # learned from validate

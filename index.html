@@ -177,15 +177,19 @@
   .chat a{color:var(--gold)}
   .chat details{margin:0 0 10px}
   .chat summary{cursor:pointer;color:var(--gold);min-height:32px}
-  .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 10px;align-items:end}
-  .rules>label{display:grid;gap:4px;color:var(--muted);font-size:12px}
+  .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 10px;align-items:start}
+  .rules>div{display:grid;gap:4px;align-content:end}
+  .rules label{display:grid;gap:4px;color:var(--muted);font-size:12px}
+  .rules input[aria-invalid=true]{border-color:#e0a040}
   .rules input:not([type=checkbox]){background:#0b110a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;width:100%;min-width:0}
   .checks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 10px;border:0;padding:0}
   .checks label{display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer}
   .checks input{width:18px;height:18px;accent-color:var(--gold);margin:0}
   .checks legend{color:var(--muted);font-size:12px;padding:0}
-  #chatErr,#chatReply.bad,#chatSaved.bad{color:#e0a040}
-  #chatForm .btnrow{align-items:center}
+  #chatErr,#chatReply.bad,.fstate.bad{color:#e0a040}
+  /* the state lines keep their room: text appearing must not move what is about to be clicked */
+  .fstate{color:var(--muted);font-size:12px;line-height:18px}
+  .rules .fstate,div.chat>.fstate{display:block;min-height:18px}
   #chatLog{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
   #chatLog li{border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
   #chatLog .out{color:var(--muted);font-size:12px}
@@ -315,34 +319,31 @@
         <p id="chatReply" role="status" hidden></p>
         <p id="chatErr" role="alert" hidden></p>
         <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>— viewers type <code id="chatCmd">!tunic red</code></span></label>
+        <span class="fstate" data-state="enabled" role="status"></span>
         <details id="chatRules">
           <summary>Chat rules</summary>
           <form id="chatForm" novalidate>
             <div class="rules">
-              <label>Command prefix <input name="prefix" spellcheck="false" autocomplete="off"></label>
-              <label>Per-viewer cooldown (s) <input name="user_cooldown" type="number" min="0" step="any"></label>
-              <label>Global cooldown (s) <input name="global_cooldown" type="number" min="0" step="any"></label>
-              <label>Max changes per minute (0 = no limit) <input name="max_per_minute" type="number" min="0" step="1"></label>
+              <div><label>Command prefix <input name="prefix" spellcheck="false" autocomplete="off"></label><span class="fstate" data-state="prefix" role="status"></span></div>
+              <div><label>Per-viewer cooldown (s) <input name="user_cooldown" type="number" min="0" step="any"></label><span class="fstate" data-state="user_cooldown" role="status"></span></div>
+              <div><label>Global cooldown (s) <input name="global_cooldown" type="number" min="0" step="any"></label><span class="fstate" data-state="global_cooldown" role="status"></span></div>
+              <div><label>Max changes per minute (0 = no limit) <input name="max_per_minute" type="number" min="0" step="1"></label><span class="fstate" data-state="max_per_minute" role="status"></span></div>
             </div>
-            <fieldset class="checks"><legend>Tunics chat may color</legend>
+            <fieldset class="checks"><legend>Tunics chat may color <span class="fstate" data-state="tunics" role="status"></span></legend>
               <label><input type="checkbox" name="kokiri"> Kokiri</label>
               <label><input type="checkbox" name="goron"> Goron</label>
               <label><input type="checkbox" name="zora"> Zora</label>
             </fieldset>
-            <div class="checks">
+            <fieldset class="checks"><legend>Limits <span class="fstate" data-state="mods_only" role="status"></span> <span class="fstate" data-state="block_dark" role="status"></span></legend>
               <label><input type="checkbox" name="mods_only"> Mods only</label>
               <label><input type="checkbox" name="block_dark"> Block too-dark colors</label>
-            </div>
+            </fieldset>
             <div id="chatReplies">
-              <fieldset class="checks"><legend>Replies in chat</legend>
+              <fieldset class="checks"><legend>Replies in chat <span class="fstate" data-state="reply_on_errors" role="status"></span> <span class="fstate" data-state="reply_on_success" role="status"></span></legend>
                 <label><input type="checkbox" name="reply_on_errors"> When a command is refused</label>
                 <label><input type="checkbox" name="reply_on_success"> When it works</label>
               </fieldset>
-              <fieldset class="checks" id="chatKinds"><legend>Which refusals get a reply</legend></fieldset>
-            </div>
-            <div class="btnrow">
-              <button type="submit" class="act gold" disabled>Save rules</button>
-              <span id="chatSaved" role="status"></span>
+              <fieldset class="checks" id="chatKinds"><legend>Which refusals get a reply <span class="fstate" data-state="kinds" role="status"></span></legend></fieldset>
             </div>
           </form>
         </details>

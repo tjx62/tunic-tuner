@@ -91,12 +91,13 @@ Settings (`Config`, saved as JSON; any subset may be given):
 | `reply_on_errors` | `true` | Answer in chat when a command is refused |
 | `reply_on_success` | `false` | Answer when it worked |
 | `reply_kinds` | all | Refusals that get a reply: `usage`, `bad_color`, `tunic_not_allowed`, `color_blocked`, `color_too_dark`, `mods_only`, `cooldown`, `global_cooldown`, `rate_limit`, `off`, `no_game` |
-| `reply_user_cooldown` | `30` | Seconds between replies to one viewer |
+| `reply_user_cooldown` | `30` | Seconds between success replies to one viewer |
+| `reply_refusal_cooldown` | `10` | Window for refusal replies to one viewer, counted apart from success replies |
 
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
 
 ### Replies in chat
-The bridge answers as the signed-in account, threaded under the viewer's message, e.g. `@viewer you're on cooldown, try again in 16 s`. A sign-in made before this only allows reading: the panel and `/twitch/status` say **Sign in again to let the bridge reply in chat** (reading keeps working meanwhile). Besides one reply per viewer per `reply_user_cooldown`, there is at most one reply every 2 seconds in all (Twitch allows 20 messages per 30 s); extra replies are dropped, not queued. The wording is in `bridge/replies.py`.
+The bridge answers as the signed-in account, threaded under the viewer's message, e.g. `@viewer you're on cooldown, try again in 16 s`. A sign-in made before this only allows reading: the panel and `/twitch/status` say **Sign in again to let the bridge reply in chat** (reading keeps working meanwhile). Per viewer there is one success reply per `reply_user_cooldown`. Refusals have their own budget: within `reply_refusal_cooldown` the same refusal is answered once, and at most 3 different ones. Each entry of `/chat/recent` has a `reply` field saying what happened (`sent`, `skipped: viewer limit`, `skipped: send limit`, `skipped: off`, `skipped: cannot post`, `skipped: own reply`, `failed: send error`). In all there is at most one reply every 2 seconds (Twitch allows 20 messages per 30 s); extra replies are dropped, not queued. The wording is in `bridge/replies.py`.
 
 ## Tests
 GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover`, `node tools/test_cosmetics.cjs` and `node tools/test_chat.cjs`. The top of the workflow says where new tests go.
