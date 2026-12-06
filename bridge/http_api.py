@@ -1,0 +1,152 @@
+"""The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
+
+  GET  /status, GET /state, POST /colors?target=retroarch|soh, POST /restore?target=soh
+  With a TwitchService:
+  GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
+"""
+import json, re
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+from .chat_rules import ConfigError
+from .colors import parse_body
+from .core import Core
+from .twitch_auth import AuthError
+
+ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
+
+
+TWITCH_POSTS = ('/twitch/login', '/twitch/logout', '/twitch/connect', '/twitch/disconnect')
+
+
+def make_handler(ra, sail=None, core=None, twitch=None):
+    """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app).
+    `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes."""
+    core = core or Core(ra, sail)
+    ra, sail = core.ra, core.sail
+
+    class H(BaseHTTPRequestHandler):
+        server_version = 'TunicBridge'
+
+        def log_message(self, *a):
+            pass
+
+        def _cors(self):
+            o = self.headers.get('Origin')
+            if o is None:
+                return True
+            if not ORIGIN.match(o):
+                return False
+            self.send_header('Access-Control-Allow-Origin', o)
+            self.send_header('Vary', 'Origin')
+            return True
+
+        def _send(self, code, obj):
+            if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
+                code, obj = 403, {'error': 'origin not allowed'}
+            body = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self._cors()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self):
+            if not ORIGIN.match(self.headers.get('Origin', '')):
+                self.send_response(403); self.end_headers(); return
+            self.send_response(204)
+            self._cors()
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+            self.send_header('Access-Control-Allow-Private-Network', 'true')
+            self.send_header('Access-Control-Max-Age', '600')
+            self.end_headers()
+
+        def _foreign(self):
+            """Another site's page: refuse before doing anything."""
+            o = self.headers.get('Origin')
+            return o is not None and not ORIGIN.match(o)
+
+        def _twitch_get(self, path):
+            if self._foreign():
+                return self._send(403, {})
+            if path == '/twitch/status':
+                return self._send(200, twitch.status())
+            if path == '/chat/config':
+                return self._send(200, twitch.rules.config.to_dict())
+            self._send(200, {'recent': twitch.rules.log()})
+
+        def _twitch_post(self, path):
+            if self._foreign():
+                return self._send(403, {'error': 'origin not allowed'})
+            try:
+                if path == '/twitch/login':
+                    return self._send(200, twitch.login())
+                getattr(twitch, path.rsplit('/', 1)[1])()
+            except AuthError as e:
+                return self._send(409 if path == '/twitch/connect' else 502, {'error': str(e)})
+            except OSError:
+                return self._send(502, {'error': 'could not reach Twitch' if path == '/twitch/login'
+                                        else 'could not update the saved sign-in'})
+            self._send(200, {'ok': True})
+
+        def do_PUT(self):
+            if not twitch or urlparse(self.path).path != '/chat/config':
+                return self._send(404, {'error': 'not found'})
+            if self._foreign():
+                return self._send(403, {'error': 'origin not allowed'})
+            try:
+                n = int(self.headers.get('Content-Length', '0'))
+                if not 0 <= n <= 65536:
+                    return self._send(400, {'error': 'settings too large'})
+                config = twitch.set_config(json.loads(self.rfile.read(n)))
+            except ConfigError as e:
+                return self._send(400, {'error': str(e)})
+            except (ValueError, RecursionError):
+                return self._send(400, {'error': 'expected a JSON object of chat settings'})
+            except OSError:
+                return self._send(500, {'error': 'could not save the settings'})
+            self._send(200, config.to_dict())
+
+        def do_GET(self):
+            path = urlparse(self.path).path
+            if twitch and path in ('/twitch/status', '/chat/config', '/chat/recent'):
+                return self._twitch_get(path)
+            if path not in ('/status', '/state'):
+                return self._send(404, {'error': 'not found'})
+            if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
+                return self._send(403, {})
+            if path == '/state':
+                s = core.state.snapshot()
+                return self._send(200, {'target': s['target'], 'colors': {k: '#' + v for k, v in s['colors'].items()}})
+            info = ra.status()
+            self._send(200, {'bridge': True, 'retroarch': info is not None, 'info': info,
+                             'soh': bool(sail and sail.connected()), 'sail': sail is not None})
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            if twitch and u.path in TWITCH_POSTS:
+                return self._twitch_post(u.path)
+            if u.path not in ('/colors', '/restore'):
+                return self._send(404, {'error': 'not found'})
+            target = (parse_qs(u.query).get('target') or ['retroarch'])[0]
+            if target not in ('retroarch', 'soh') or (target == 'soh' and not sail):
+                return self._send(400, {'error': 'unknown target'})
+            if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
+                return self._send(403, {'error': 'origin not allowed'})
+            if u.path == '/restore':
+                if target != 'soh':
+                    return self._send(400, {'error': 'restore is for target=soh'})
+                core.restore(target)
+                return self._send(200, {'ok': True})
+            try:
+                n = int(self.headers.get('Content-Length', '0'))
+                data = json.loads(self.rfile.read(min(n, 4096)))
+                colors = parse_body(data)
+            except ValueError:   # ColorError, bad JSON, bad Content-Length
+                return self._send(400, {'error': 'expected {"kokiri":"#rrggbb", ...}'})
+            core.apply(colors, target)
+            self._send(200, {'ok': True, 'written': {k: '#' + v for k, v in colors.items()}})
+    return H

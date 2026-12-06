@@ -165,6 +165,35 @@
   .slot.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
   .slot .sw{width:34px;height:20px;border-radius:5px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
   .slot code{font-family:Consolas,monospace;font-size:12px;color:var(--muted)}
+  .chat{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}
+  .chat h3{margin:0 0 8px;font-size:15px}
+  .chat p{margin:0 0 8px}
+  .chat .btnrow{margin-bottom:10px}
+  .chat button.act:disabled{opacity:.5;cursor:default}
+  #chatState{color:var(--muted)}#chatState.ok{color:#5fd16a}#chatState.bad{color:#e0a040}
+  .chatcode{border:1px solid var(--gold-dim);border-radius:10px;background:#0b110a;padding:10px 12px;margin:0 0 10px}
+  .chatcode code{display:block;font:700 22px Consolas,monospace;letter-spacing:.18em;margin:2px 0 6px}
+  .chat a{color:var(--gold)}
+  .chat details{margin:0 0 10px}
+  .chat summary{cursor:pointer;color:var(--gold);min-height:32px}
+  .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 10px;align-items:start}
+  .rules>div{display:grid;gap:4px;align-content:end}
+  .rules label{display:grid;gap:4px;color:var(--muted);font-size:12px}
+  .rules input[aria-invalid=true]{border-color:#e0a040}
+  .rules input:not([type=checkbox]){background:#0b110a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;width:100%;min-width:0}
+  .checks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 10px;border:0;padding:0}
+  .checks label{display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer}
+  .checks input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+  .checks legend{color:var(--muted);font-size:12px;padding:0}
+  #chatErr,#chatReply.bad,.fstate.bad{color:#e0a040}
+  /* the state lines keep their room: text appearing must not move what is about to be clicked */
+  .fstate{color:var(--muted);font-size:12px;line-height:18px}
+  .rules .fstate,div.chat>.fstate{display:block;min-height:18px}
+  #chatLog{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
+  #chatLog li{border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
+  #chatLog .out{color:var(--muted);font-size:12px}
+  #chatLog li.ok .out{color:#5fd16a}
+  #chatLog .sw{display:inline-block;width:14px;height:11px;border-radius:3px;margin-left:5px;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
   footer{text-align:center;color:#565e4c;font-size:11px;padding:8px 0 26px}
   @media (prefers-reduced-motion:reduce){.hexrow.err{animation:none}}
 </style>
@@ -272,6 +301,55 @@
       </ol>
       <label class="liveurl">Bridge address <input id="liveUrl" value="http://127.0.0.1:8814" spellcheck="false" aria-label="Bridge address"></label>
     </details>
+    <div class="chat" id="chat" hidden>
+      <h3>Twitch chat</h3>
+      <p id="chatState" role="status">Checking…</p>
+      <div id="chatBody" hidden>
+        <p id="chatWho" hidden></p>
+        <div class="chatcode" id="chatCode" hidden>Enter this code on Twitch:<code id="chatUserCode"></code><a id="chatLink" target="_blank" rel="noopener noreferrer">Open the Twitch approval page</a></div>
+        <div class="btnrow">
+          <button type="button" class="act gold" data-chat="login">Sign in with Twitch</button>
+          <button type="button" class="act" data-chat="cancel">Cancel sign-in</button>
+          <button type="button" class="act gold" data-chat="connect">Connect</button>
+          <button type="button" class="act" data-chat="disconnect">Disconnect</button>
+          <button type="button" class="act" data-chat="logout">Sign out</button>
+        </div>
+        <p id="chatReply" role="status" hidden></p>
+        <p id="chatErr" role="alert" hidden></p>
+        <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>— viewers type <code id="chatCmd">!tunic red</code></span></label>
+        <span class="fstate" data-state="enabled" role="status"></span>
+        <details id="chatRules">
+          <summary>Chat rules</summary>
+          <form id="chatForm" novalidate>
+            <div class="rules">
+              <div><label>Command prefix <input name="prefix" spellcheck="false" autocomplete="off"></label><span class="fstate" data-state="prefix" role="status"></span></div>
+              <div><label>Per-viewer cooldown (s) <input name="user_cooldown" type="number" min="0" step="any"></label><span class="fstate" data-state="user_cooldown" role="status"></span></div>
+              <div><label>Global cooldown (s) <input name="global_cooldown" type="number" min="0" step="any"></label><span class="fstate" data-state="global_cooldown" role="status"></span></div>
+              <div><label>Max changes per minute (0 = no limit) <input name="max_per_minute" type="number" min="0" step="1"></label><span class="fstate" data-state="max_per_minute" role="status"></span></div>
+            </div>
+            <fieldset class="checks"><legend>Tunics chat may color <span class="fstate" data-state="tunics" role="status"></span></legend>
+              <label><input type="checkbox" name="kokiri"> Kokiri</label>
+              <label><input type="checkbox" name="goron"> Goron</label>
+              <label><input type="checkbox" name="zora"> Zora</label>
+            </fieldset>
+            <fieldset class="checks"><legend>Limits <span class="fstate" data-state="mods_only" role="status"></span> <span class="fstate" data-state="block_dark" role="status"></span></legend>
+              <label><input type="checkbox" name="mods_only"> Mods only</label>
+              <label><input type="checkbox" name="block_dark"> Block too-dark colors</label>
+            </fieldset>
+            <div id="chatReplies">
+              <fieldset class="checks"><legend>Replies in chat <span class="fstate" data-state="reply_on_errors" role="status"></span> <span class="fstate" data-state="reply_on_success" role="status"></span></legend>
+                <label><input type="checkbox" name="reply_on_errors"> When a command is refused</label>
+                <label><input type="checkbox" name="reply_on_success"> When it works</label>
+              </fieldset>
+              <fieldset class="checks" id="chatKinds"><legend>Which refusals get a reply <span class="fstate" data-state="kinds" role="status"></span></legend></fieldset>
+            </div>
+          </form>
+        </details>
+        <b>Recent requests</b>
+        <p class="xsub" id="chatNone">No chat requests yet.</p>
+        <ul id="chatLog" aria-label="Recent chat requests"></ul>
+      </div>
+    </div>
     </div>
 
     <div class="agrp" data-methods="cheat" hidden>
@@ -335,6 +413,7 @@
 <footer>Unofficial fan tool, not affiliated with or endorsed by Nintendo. The preview uses Ocarina of Time's Link models and textures. The Legend of Zelda is a trademark of Nintendo.</footer>
 
 <script src="cosmetics.js"></script>
+<script src="chat_logic.js"></script>
 <script>
 (function(){
   'use strict';
@@ -453,6 +532,19 @@
     zora:{get:function(){return tmode==='same'?sharedHex:slotHex.zora;},enumerable:true}
   });
   window.tunicColors=tunicColors;
+  /* set({mode, selected, kokiri, goron, zora}) shows colors that came from the game (chat). */
+  tunicColors.set=function(next){
+    tmode=next.mode==='same'?'same':'different';
+    if(tmode==='same') sharedHex=next.kokiri;
+    SLOTS.forEach(function(k){ slotHex[k]=next[k]; });
+    if(next.selected) selSlot=next.selected;
+    document.querySelector('input[name=tmode][value='+tmode+']').checked=true;
+    loadCurrent();
+  };
+  /* true while the user is mid-drag or half way through typing a hex */
+  tunicColors.busy=function(){
+    return dragging||sliding||!!pickFrame||(document.activeElement===hexInput&&hexInput.value.trim().length!==6);
+  };
   function emitColors(){
     tunicColors.dispatchEvent(new CustomEvent('change',{detail:{mode:tunicColors.mode,selected:tunicColors.selected,kokiri:tunicColors.kokiri,goron:tunicColors.goron,zora:tunicColors.zora}}));
   }
@@ -542,7 +634,7 @@
   }
 
   /* ---------- wheel events ---------- */
-  var dragging=false;
+  var dragging=false, sliding=false;
   function pick(e){
     var rect=cvs.getBoundingClientRect();
     var x=(e.clientX-rect.left)*(SIZE/rect.width)-HALF;
@@ -558,6 +650,8 @@
   cvs.addEventListener('pointercancel',function(){dragging=false;flushPick();});
 
   valInput.addEventListener('input',function(){state.v=valInput.value/100;refresh();});
+  valInput.addEventListener('pointerdown',function(){sliding=true;});
+  ['pointerup','pointercancel'].forEach(function(n){ window.addEventListener(n,function(){sliding=false;}); });
 
   /* ---------- hex input ---------- */
   hexInput.addEventListener('input',function(){
@@ -701,18 +795,24 @@
   var X=window.TunicExport, on=document.getElementById('liveOn'), st=document.getElementById('liveStatus'), urlEl=document.getElementById('liveUrl'), tgt=document.getElementById('liveTarget');
   try{ var u=localStorage.getItem('tunicBridge'); if(u) urlEl.value=u; var t0=localStorage.getItem('tunicLiveTarget'); if(t0==='soh'||t0==='retroarch') tgt.value=t0; }catch(e){}
   var timer=null, pollT=null, inflight=false, pending=false, last=null, THROTTLE=60;
+  /* following: `seen` is the bridge's last known colors; `seq` moves with every change of ours, so that a
+     GET /state asked before it is thrown away. */
+  var C=window.TunicChat, seen=null, seq=0, followT=null, following=false, run=0, FOLLOW_MS=1000;
   function base(){ return urlEl.value.replace(/\/+$/,''); }
   function say(t,c){ st.textContent=t; st.className=c||''; }
   function body(){ return JSON.stringify(X.tunicHexes(window.tunicColors)); }
   function send(){
     if(!on.checked) return;
     if(inflight){ pending=true; return; }
-    var b=body(); inflight=true; pending=false;
+    var b=body(); inflight=true; pending=false; seq++;
     fetch(base()+'/colors?target='+tgt.value,{method:'POST',headers:{'Content-Type':'application/json'},body:b}).then(function(r){
       if(!r.ok) throw new Error('http'); last=b;
+      if(seen){ var sent=JSON.parse(b); Object.keys(sent).forEach(function(k){ seen[k]=sent[k].toLowerCase(); }); }
     }).catch(function(){ last=null; }).then(function(){ inflight=false; if(pending) send(); });
   }
   function onChange(){
+    if(following) return;   /* these colors came from the game */
+    seq++;
     if(!on.checked||timer) return;
     timer=setTimeout(function(){ timer=null; send(); },THROTTLE);  /* trailing throttle: latest color only */
   }
@@ -729,17 +829,36 @@
     }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start tools/live_bridge.py)','bad'); } })
     .then(function(){ if(on.checked) pollT=setTimeout(poll,tgt.value==='soh'?1000:2000); });
   }
-  function restoreSoh(){ try{ fetch(base()+'/restore?target=soh',{method:'POST'}).catch(function(){}); }catch(e){} }
-  function stop(){ clearTimeout(pollT); clearTimeout(timer); timer=null; last=null; pending=false; }
+  function restoreSoh(){
+    seq++;
+    try{ fetch(base()+'/restore?target=soh',{method:'POST'}).catch(function(){}).then(function(){ seq++; seen=null; }); }catch(e){}
+  }
+  /* The picker follows the bridge: colors chat chose show up here. Never while the user is changing them. */
+  function follow(mine){
+    if(mine!==run||!on.checked) return;
+    var asked=seq;
+    fetch(base()+'/state',{cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http'); return r.json(); }).then(function(j){
+      if(mine!==run||asked!==seq||timer||inflight||pending||window.tunicColors.busy()) return;  /* look again next time */
+      var next=C.followPicker(window.tunicColors,C.stateChanges(seen,j.colors));
+      seen=j.colors;
+      if(!next) return;
+      following=true;
+      try{ window.tunicColors.set(next); } finally { following=false; }
+      if(last!==null) last=body();   /* don't send them straight back */
+    }).catch(function(){ if(mine===run) seen=null; })
+    .then(function(){ if(mine===run&&on.checked) followT=setTimeout(function(){follow(mine);},FOLLOW_MS); });
+  }
+  function startFollow(){ run++; clearTimeout(followT); seen=null; follow(run); }
+  function stop(){ run++; clearTimeout(followT); seen=null; clearTimeout(pollT); clearTimeout(timer); timer=null; last=null; pending=false; }
   on.addEventListener('change',function(){
     stop();
-    if(on.checked){ say('Connecting…'); poll(); } else { say('Off'); if(tgt.value==='soh') restoreSoh(); }
+    if(on.checked){ say('Connecting…'); poll(); startFollow(); } else { say('Off'); if(tgt.value==='soh') restoreSoh(); }
   });
   tgt.addEventListener('change',function(){
     try{localStorage.setItem('tunicLiveTarget',tgt.value);}catch(e){}
-    if(on.checked){ stop(); restoreSoh(); say('Connecting…'); poll(); }
+    if(on.checked){ stop(); restoreSoh(); say('Connecting…'); poll(); startFollow(); }
   });
-  urlEl.addEventListener('change',function(){ try{localStorage.setItem('tunicBridge',urlEl.value);}catch(e){} if(on.checked){ clearTimeout(pollT); last=null; poll(); } });
+  urlEl.addEventListener('change',function(){ try{localStorage.setItem('tunicBridge',urlEl.value);}catch(e){} if(on.checked){ clearTimeout(pollT); last=null; poll(); startFollow(); } });
   window.tunicColors.addEventListener('change',onChange);
 })();
 </script>
@@ -774,6 +893,7 @@
   render();
 })();
 </script>
+<script src="chat.js"></script>
 <script type="module" src="app3d.js"></script>
 </body>
 </html>

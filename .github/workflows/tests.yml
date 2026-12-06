@@ -1,0 +1,37 @@
+# Unit tests. Where new tests go so they run here:
+#   Python: test_*.py in tests/ (or tools/, bridge/). Every folder on the way needs
+#           an __init__.py, or unittest skips it silently. Import from the repo root
+#           (`from bridge import x`). Standard library only; no install step.
+#   Node:   add a `node <file>` line to the node job.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/**']
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -p "test_*.py"
+
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          package-manager-cache: false
+      - run: node tools/test_cosmetics.cjs
+      - run: node tools/test_chat.cjs

@@ -24,7 +24,7 @@ Drag the picker and watch the tunic change in the running game: RetroArch + Mupe
 3. In the app, tick **Live: connect to RetroArch** (below the model view). The status says *Connected*, *Bridge not found* or *RetroArch not found*. Same and per-tunic modes are both followed; writes are throttled while you drag.
 - **Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host (where RetroArch runs), not in Docker. Use the app at `http://localhost:8812/index.html`; the default bridge address `http://127.0.0.1:8814` works. If RetroArch is on another machine, use `--retroarch HOST:55355` (the bridge address field is under "How to set it up").
 - The bridge only accepts requests from pages on `localhost` / `127.0.0.1`. It writes the exact hex (no 5-bit snapping) to the tunic bytes at `0x800F8128` (+3 Goron, +6 Zora), using the core's word-swapped memory (`address ^ 3`). Disable any RetroArch cheat that sets the tunic color, or it will overwrite the live values every frame.
-- Test: `python tools/test_live_bridge.py` (fake RetroArch socket and fake Sail client, no emulator or game).
+- Test: `python -m unittest discover` from the repo folder runs all the bridge tests (fake RetroArch socket and fake Sail client, no emulator or game).
 
 ### Live update in Ship of Harkinian
 
@@ -32,18 +32,88 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 1. Start the bridge on the machine where SoH runs: `python tools/live_bridge.py`. Besides the browser port (8814) it **listens on `127.0.0.1:43384`** (`--sail-port` to change, `0` to turn off).
 2. In SoH (9.x) open the menu and turn on **Network > Sail > Enable**. SoH's Sail remote is a TCP *client* that connects to that port (CVars `gRemote.Sail.Host` / `gRemote.Sail.Port` / `gRemote.Sail.Enabled`). The app shows *Waiting for SoH* until it connects, then *Connected to Ship of Harkinian*. If SoH was started first it keeps retrying; if you restart SoH it reconnects and gets the current colors again.
 3. Tick **Live**. Dragging the picker sends, per tunic, `set gCosmetics.Link.KokiriTunic.Value #RRGGBBFF` and `set gCosmetics.Link.KokiriTunic.Changed 1` (same for `GoronTunic`, `ZoraTunic`) as NUL-terminated JSON. Same / per-tunic mode is followed. Colors are throttled and coalesced (latest wins). Unticking Live sets `Changed 0`, so the vanilla colors come back.
+- **Running Crowd Control too?** It also uses port 43384 by default. Move Sail to another port, for example 43386: set SoH's `gRemote.Sail.Port` to `43386` and start the bridge with `python tools/live_bridge.py --sail-port 43386`.
 - SoH gets the exact picker hex: it renders the tunic's color directly, so none of the N64 conversion is needed.
 - **Docker setup** (compose project `tunic-picker`, app on `http://localhost:8812`): the bridge is *not* in the container. The game runs on the Windows host, so run the bridge on the Windows host too (`python tools/live_bridge.py`); your browser reaches it at `http://127.0.0.1:8814` and SoH connects to `127.0.0.1:43384`, both on the same host. If the game runs in WSL or another machine, start the bridge with `--bind 0.0.0.0` and point SoH's Sail host (`gRemote.Sail.Host`) at the bridge machine.
 
+## Twitch chat
+
+Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+
+1. Start the bridge: `python tools/live_bridge.py`
+2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
+3. Check `curl http://127.0.0.1:8814/twitch/status` shows `"signed_in": true`, then `curl -X POST http://127.0.0.1:8814/twitch/connect`. `"connected": true` means chat is being read.
+4. Next time, `python tools/live_bridge.py --twitch` connects at start.
+
+Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
+
+**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors.
+
+**Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in (readable only by you where the system supports file modes; keep it private) and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
+
+| HTTP route | What it does |
+| --- | --- |
+| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits), `can_reply`, `reply_notice`, `last_send_error` |
+| `POST /twitch/login` | Starts a sign-in: `user_code`, `verification_uri`, `expires_in` |
+| `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat |
+| `GET /chat/config`, `PUT /chat/config` | Read or replace the settings below (left-out settings go back to their defaults) |
+| `GET /chat/recent` | The latest commands and what happened to each |
+
+Turn chat control off and keep the other settings by sending the whole object from `GET /chat/config` back with `"enabled": false`, or use `/twitch/disconnect`.
+
+### Commands and rules
+
+| Command | What it does |
+| --- | --- |
+| `!tunic ff0000`, `!tunic #f00`, `!tunic red` | Color the tunic(s): all three in `same` mode, `default_tunic` in `per-tunic` mode |
+| `!tunic zora blue`, `!tunic kokiri 3b9b24` | Color one tunic (`kokiri`, `goron`, `zora`, or `all`) |
+| `!tunic reset` | Back to the game's own colors (mods and broadcaster only by default) |
+
+Commands and names ignore case. Built-in names: red, crimson, maroon, orange, gold, yellow, lime, green, forest, olive, mint, teal, cyan, aqua, sky, blue, navy, indigo, purple, violet, lavender, magenta, pink, salmon, coral, brown, tan, beige, white, silver, gray, grey, black.
+
+Settings (`Config`, saved as JSON; any subset may be given):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Chat control on or off |
+| `prefix` | `"!tunic"` | The command word |
+| `mode`, `default_tunic` | `"same"`, `"kokiri"` | What a command naming no tunic colors (`"same"` or `"per-tunic"`) |
+| `mods_only` | `false` | Only mods and the broadcaster may use commands |
+| `reset_mods_only` | `true` | Only mods and the broadcaster may reset |
+| `user_cooldown` | `30` | Seconds between one user's changes (`0` = off) |
+| `global_cooldown` | `5` | Seconds between any two changes (`0` = off) |
+| `max_per_minute` | `20` | Changes accepted in any 60 seconds (`0` = no limit) |
+| `allowed_tunics` | all three | Tunics chat may color; an "all" command colors only these |
+| `blocked_colors` | `[]` | Hex or names that are refused (exact color only) |
+| `min_luminance` | `0` | Refuse colors darker than this, 0 to 1 (`0` = off; pure blue is about 0.07, navy 0.04) |
+| `names` | `{}` | Extra color names, e.g. `{"hylia": "#1e90ff"}`; may override a built-in |
+| `log_size` | `50` | Recent commands kept (who, what, result), up to 1000 |
+| `reply_on_errors` | `true` | Answer in chat when a command is refused |
+| `reply_on_success` | `false` | Answer when it worked |
+| `reply_kinds` | all | Refusals that get a reply: `usage`, `bad_color`, `tunic_not_allowed`, `color_blocked`, `color_too_dark`, `mods_only`, `cooldown`, `global_cooldown`, `rate_limit`, `off`, `no_game` |
+| `reply_user_cooldown` | `30` | Seconds between success replies to one viewer |
+| `reply_refusal_cooldown` | `10` | Window for refusal replies to one viewer, counted apart from success replies |
+
+Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
+
+### Replies in chat
+The bridge answers as the signed-in account, threaded under the viewer's message, e.g. `@viewer you're on cooldown, try again in 16 s`. A sign-in made before this only allows reading: the panel and `/twitch/status` say **Sign in again to let the bridge reply in chat** (reading keeps working meanwhile). Per viewer there is one success reply per `reply_user_cooldown`. Refusals have their own budget: within `reply_refusal_cooldown` the same refusal is answered once, and at most 3 different ones. Each entry of `/chat/recent` has a `reply` field saying what happened (`sent`, `skipped: viewer limit`, `skipped: send limit`, `skipped: off`, `skipped: cannot post`, `skipped: own reply`, `failed: send error`). In all there is at most one reply every 2 seconds (Twitch allows 20 messages per 30 s); extra replies are dropped, not queued. The wording is in `bridge/replies.py`.
+
+## Tests
+GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: `python -m unittest discover`, `node tools/test_cosmetics.cjs` and `node tools/test_chat.cjs`. The top of the workflow says where new tests go.
+
 ## Layout
 - `index.html` — picker UI, presets, quantization chips, mode toggle
+- `chat_logic.js` / `chat.js` — the Twitch chat panel: tested pure helpers, and the page code that talks to the bridge
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
 - `object_link_child.glb` / `object_link_boy.glb` — baked static meshes with original textures embedded (mirrored inside app3d.js as base64)
 - `object_link_child_3ds.glb` / `object_link_boy_3ds.glb` — the OoT3D models (built by `tools/convert_3ds.cjs`), also mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_3DS`
 - `object_link_child_remake.glb` / `object_link_boy_remake.glb` — the Switch 2 remake models (built from your own NUP Explorer export and game package: run `tools/extract_remake_maps.cjs`, then `tools/convert_remake.cjs`; usage is at the top of each file), mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_REMAKE`
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — nginx (pinned alpine) image serving only the runtime files on port 80; compose maps host 8812 -> 80 with a healthcheck
-- `tools/live_bridge.py` — the live-update bridge (browser HTTP → RetroArch UDP); not part of the Docker image
+- `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail)
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers
 
 URL params: `?version=n64|3ds|remake` (which game's models; overrides the saved choice), `?mode=3d` (open straight into the real-model view), `?hex=aabbcc` (initial color), `focus=child|adult` (with `mode=3d`) to center and frame that model; the other stays in the scene off to the side. Missing or unknown values keep the default view.
