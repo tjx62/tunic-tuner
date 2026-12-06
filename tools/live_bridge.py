@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tunic Tint live bridge: browser (HTTP, localhost) -> RetroArch network commands (UDP 55355).
+"""Tunic Tuner live bridge: browser (HTTP, localhost) -> RetroArch network commands (UDP 55355).
 
 Writes the three tunic colors of Ocarina of Time NTSC-U 1.2 into the running game
 (RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY. Python 3 standard library only.
@@ -58,7 +58,7 @@ def main():
     core = Core(ra, sail)
     twitch = TwitchService(core, config_dir=a.config_dir, client_id=a.twitch_client_id, channel=channel)
     srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, sail, core=core, twitch=twitch))
-    print('Tunic Tint bridge on http://%s:%d -> RetroArch %s:%d (Ctrl+C to stop)' % (a.bind, a.port, ra.addr[0], ra.addr[1]))
+    print('Tunic Tuner bridge on http://%s:%d -> RetroArch %s:%d (Ctrl+C to stop)' % (a.bind, a.port, ra.addr[0], ra.addr[1]))
     if sail:
         print('Waiting for Ship of Harkinian (Sail) on %s:%d' % (a.bind, sail.port))
     if a.twitch:
