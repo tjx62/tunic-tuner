@@ -5,6 +5,19 @@ The live bridge (the `bridge/` package, reused unchanged) with a settings page a
 ## Download
 CI (`.github/workflows/bridge-app.yml`) builds `TunicBridge.exe` (Windows) and `TunicBridge-linux-x86_64` as workflow artifacts; `v*` tags attach them to a GitHub release. Double-click the exe: no Python or terminal. On Linux, `chmod +x` it first. The exe is not signed, so Windows may warn before the first run. It has no console: messages go to `app.log` next to the settings file.
 
+## Verify your download
+Each release also has a `SHA256SUMS` file and a signed build provenance attestation. In the folder with the downloaded files:
+
+    sha256sum -c SHA256SUMS --ignore-missing
+
+On Windows (PowerShell), compare the result with the line for your file in `SHA256SUMS`:
+
+    Get-FileHash .\TunicBridge.exe -Algorithm SHA256
+
+To check that GitHub Actions built the file from this repository (needs the [GitHub CLI](https://cli.github.com/)):
+
+    gh attestation verify TunicBridge.exe -R tjx62/tunic-tuner
+
 ## Updates
 On start, and from **Check for updates**, the app asks the GitHub releases API for the newest `v*` release and shows a link when it is newer than `app/version.py`. Failures are silent (GitHub answers only for a public repository, since the app sends no sign-in). To release: change `app/version.py`, then push the matching `v*` tag; CI refuses a tag that differs.
 
