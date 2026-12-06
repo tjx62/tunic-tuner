@@ -1,6 +1,6 @@
 # Tunic Tuner — Ocarina of Time Tunic Colors
 
-Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch or Ship of Harkinian, or let your Twitch chat choose. Donate-hex approved.
+Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch or Ship of Harkinian, or let your Twitch chat choose — donate-hex approved.
 
 ## Run
 - Double-click `Start.bat` (starts a local static server and opens the app), **or**
