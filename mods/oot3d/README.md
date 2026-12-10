@@ -30,7 +30,7 @@ Luma3DS reads the same file from `/luma/titles/<title id>/code.ips`, with **Enab
 ./build.sh
 ```
 
-Needs only Docker: it builds both patches with devkitARM in a pinned container image. (With a local devkitARM: `make -B`.) The built patches are committed in `patch/` so nobody needs a toolchain to install them; they hold only this folder's code, no game data. Rebuild and commit them after changing anything in `src/`; the same source gives the same bytes.
+Needs only Docker: it builds both patches with devkitARM in a pinned container image. (With a local devkitARM: `make -B`.) The built patches are committed in `patch/` so nobody needs a toolchain to install them; they hold only this folder's code, no game data. Rebuild and commit them after changing anything in `src/`; the same source gives the same bytes. CI checks this: a pull request whose patches don't match the source fails.
 
 ## How it works
 
