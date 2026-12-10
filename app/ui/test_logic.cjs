@@ -29,7 +29,10 @@ assert.strictEqual(U.gameStatus('retroarch', s({ retroarch: true, info: 'GET_STA
 
 assert.strictEqual(level('azahar', s({ azahar: false, retroarch: true })), 'wait');
 assert.strictEqual(level('azahar', s({ azahar: true })), 'ok');
-assert.ok(U.gameStatus('azahar', s({ azahar: true })).hint.includes('not supported yet'));
+assert.ok(U.gameStatus('azahar', s({ azahar: true })).hint.includes('Europe'));
+assert.strictEqual(level('azahar', s({ azahar: true, azahar_game: { state: 'ready' } })), 'ok');
+assert.strictEqual(level('azahar', s({ azahar: true, azahar_game: { state: 'waiting' } })), 'wait');
+assert.strictEqual(U.gameStatus('azahar', s({ azahar: true, azahar_game: { state: 'unsupported', message: 'USA' } })).hint, 'USA');
 
 // browser link
 assert.strictEqual(U.linkStatus(null).level, 'bad');

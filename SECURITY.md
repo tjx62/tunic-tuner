@@ -36,7 +36,7 @@ CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`,
 | Endpoint | What it can do |
 |---|---|
 | `GET /status`, `/state` | Whether the game is connected; last colours sent |
-| `POST /colors`, `/restore` | Write tunic colours into RetroArch or SoH (only `#rrggbb` values, 4 KiB; `parse_body`) |
+| `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
 | `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:112`) |
 | `POST /twitch/login` | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
 | `POST /twitch/logout` | Deletes the saved token and disconnects chat |
@@ -58,7 +58,7 @@ The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not
 
 | Goal | Possible? |
 |---|---|
-| Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` undoes it for SoH |
+| Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` (or `azahar`) undoes it |
 | Disrupt the streamer's chat setup (`PUT /chat/config`, `logout`, `connect`/`disconnect`) | **Yes**: e.g. turn chat control off, loosen limits so chat can spam colours, or sign out |
 | Start a Twitch sign-in | Yes, but the attacker can't approve it: the user must enter the code on twitch.tv |
 | Read the Twitch token | **No** via HTTP. Only a local process that can read the file (below) |

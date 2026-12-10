@@ -12,14 +12,14 @@ Ship of Harkinian: the bridge also LISTENS on 127.0.0.1:43384 (--sail-port). SoH
 Per tunic the bridge sends `set gCosmetics.Link.<Kokiri|Goron|Zora>Tunic.Value #RRGGBBFF` and `... .Changed 1`.
 
 Azahar (3DS emulator): the bridge talks to its RPC server (--azahar, UDP 45987; in Azahar turn on
-Emulation > Configure > Debug > Enable RPC server). The bridge can tell whether it answers, but cannot set
-Ocarina of Time 3D's tunic colors yet.
+Emulation > Configure > Debug > Enable RPC server). It repaints Link's tunic in Ocarina of Time 3D, EUROPE
+version only, and paints it again after each area change (bridge/oot3d.py).
 
 HTTP API (CORS only for pages served from localhost / 127.0.0.1):
   GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "info": "GET_STATUS PLAYING ..."}
   POST /colors   -> body {"kokiri":"#rrggbb","goron":"#rrggbb","zora":"#rrggbb"}  (any subset)
-                    ?target=retroarch (default), ?target=soh or ?target=azahar (501: not supported yet)
-  POST /restore?target=soh -> vanilla tunic colors again (Changed 0)
+                    ?target=retroarch (default), ?target=soh or ?target=azahar (501: not the Europe OoT3D)
+  POST /restore?target=soh|azahar -> the game's own tunic colors again
   GET  /state    -> {"target": "retroarch"|"soh"|"azahar"|null, "colors": {"kokiri": "#rrggbb", ...}}  (last colors applied)
 
 Twitch chat (!tunic commands; sign-in and routes in the README's "Twitch chat" section):
