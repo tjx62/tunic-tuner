@@ -293,7 +293,7 @@
         <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
         <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
         <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
-        <button type="button" class="modebtn" data-game="azahar" aria-pressed="false" title="Azahar 3DS emulator, Ocarina of Time 3D (Europe)">Azahar (3DS)</button>
+        <button type="button" class="modebtn" data-game="azahar" aria-pressed="false" title="Azahar 3DS emulator, Ocarina of Time 3D (Europe or USA Rev 1)">Azahar (3DS)</button>
         <button type="button" class="modebtn" data-game="rando3ds" aria-pressed="false">OoT3D Randomizer</button>
       </div></div>
     <div class="applyrow" id="methodrow"><span class="verlabel" id="methodlabel">Method</span>
@@ -305,7 +305,7 @@
     <p class="xsub" id="liveGet" hidden><a href="https://github.com/tjx62/tunic-picker/releases/latest" target="_blank" rel="noopener noreferrer">Download the Tunic Bridge app</a></p>
     <p class="xsub" id="liveSub"><span data-g="soh">The tunics in Ship of Harkinian follow the picker.</span><span data-g="ra">The tunics in RetroArch follow the picker.</span><span data-g="azahar">The tunics in Azahar follow the picker.</span> Needs the small bridge program running on this computer.</p>
     <div data-g="azahar">
-      <p class="xsub">Turn on Azahar's RPC server (<b>Emulation &rarr; Configure &rarr; Debug</b>). Works with the <b>Europe</b> version of Ocarina of Time 3D only. After an area load the color comes back by itself.</p>
+      <p class="xsub">Turn on Azahar's RPC server (<b>Emulation &rarr; Configure &rarr; Debug</b>). Works with the <b>Europe</b> and <b>USA (Rev 1)</b> versions of Ocarina of Time 3D. After an area load the color comes back by itself.</p>
       <div class="btnrow"><button type="button" class="act" id="liveRestore">Restore the game's colors</button></div>
     </div>
     <details class="xhelp">
@@ -313,7 +313,7 @@
       <ol>
         <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
         <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). Unticking Live puts the vanilla colors back.</li>
-        <li data-g="azahar">In Azahar, with no game running, turn on <b>Emulation &rarr; Configure &rarr; Debug &rarr; Enable RPC server</b>, then start Ocarina of Time 3D (<b>Europe</b>) and load a save. Unticking Live puts the game's own colors back. The RPC server has no password and is open to your whole network, so only use it on a network you trust.</li>
+        <li data-g="azahar">In Azahar, with no game running, turn on <b>Emulation &rarr; Configure &rarr; Debug &rarr; Enable RPC server</b>, then start Ocarina of Time 3D (<b>Europe</b> or <b>USA Rev 1</b>) and load a save. Unticking Live puts the game's own colors back. The RPC server has no password and is open to your whole network, so only use it on a network you trust.</li>
         <li>Start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
         <li>Tick <b>Live</b> above. It says <b>Connected</b> once the bridge reaches the game.</li>
         <li>Run the bridge on the same machine as your browser, not in Docker (even if the app is in Docker).<span data-g="ra"> If RetroArch is on another machine, start the bridge with <code>--retroarch HOST:55355</code>.</span><span data-g="azahar"> If Azahar is on another machine, start the bridge with <code>--azahar HOST:45987</code>.</span></li>
