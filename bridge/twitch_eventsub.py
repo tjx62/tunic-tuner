@@ -1,6 +1,6 @@
 """Twitch EventSub over WebSocket (channel points, bits), with a minimal RFC 6455 client. Standard library only.
 
-TwitchService uses it for channel point rewards. The caller passes the subscriptions it wants and a callback:
+TwitchService uses it for channel point rewards and bits cheers. The caller passes the subscriptions it wants and a callback:
 
     client = TwitchEventSub(auth, on_event, [('channel.cheer', '1', {})])
     client.connect()          # on_event(subscription_type, event_dict) runs on the reader thread
@@ -26,9 +26,10 @@ from .twitch_auth import BITS_SCOPE, REDEMPTIONS_SCOPE, AuthError, http_json
 URL = 'wss://eventsub.wss.twitch.tv/ws'
 SUBSCRIBE_URL = 'https://api.twitch.tv/helix/eventsub/subscriptions'
 REDEMPTION = 'channel.channel_points_custom_reward_redemption.add'
+CHEER = 'channel.cheer'
 # subscription type -> (scope the sign-in needs, what to call it)
 NEEDS = {REDEMPTION: (REDEMPTIONS_SCOPE, 'channel points'),
-         'channel.cheer': (BITS_SCOPE, 'bits'),
+         CHEER: (BITS_SCOPE, 'bits'),
          'channel.bits.use': (BITS_SCOPE, 'bits')}
 VALIDATE_EVERY = 3600     # Twitch requires an hourly token check
 WELCOME_LIMIT = 15        # seconds to get session_welcome on a new connection
@@ -224,6 +225,15 @@ class TwitchEventSub:
         self.seen = collections.OrderedDict()   # message ids already handled; kept across reconnects
 
     # -- control --
+
+    def want(self, subscriptions):
+        """Replaces the subscriptions. If they differ, a running reader is stopped: connect() again."""
+        wanted = [(kind, version, dict(condition)) for kind, version, condition in subscriptions]
+        if wanted == self.wanted:
+            return
+        self.disconnect()
+        with self.lock:
+            self.wanted, self.states = wanted, {}
 
     def status(self):
         with self.lock:

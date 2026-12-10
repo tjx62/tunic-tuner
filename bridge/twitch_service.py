@@ -1,4 +1,4 @@
-"""Twitch chat and channel point rewards -> rules -> game: what the command line, the HTTP API and the app share."""
+"""Twitch chat, channel point rewards and bits cheers -> rules -> game: what the command line, the HTTP API and the app share."""
 import json, os, sys, threading, time
 
 from .chat_rules import ChatRules, Config, ConfigError, Message
@@ -6,11 +6,18 @@ from .replies import ReplyGate, compose, refusal_key
 from .twitch_auth import (BITS_SCOPE, CLIENT_ID, REDEMPTIONS_SCOPE, AuthError, TokenStore, TwitchAuth,
                           default_config_dir, write_private_json)
 from .twitch_chat import TwitchChat
-from .twitch_eventsub import REDEMPTION, TwitchEventSub
+from .twitch_eventsub import CHEER, NEEDS, REDEMPTION, TwitchEventSub
 
 # The game's own NTSC-U 1.2 tunic colors: RetroArch has no "restore", so reset writes these.
 SIGN_IN_AGAIN = 'Sign in again to let the bridge reply in chat'
 VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
+ANONYMOUS = 'anonymous'   # every anonymous cheer counts as this one viewer, and gets no reply
+
+
+def subscriptions(config):
+    """What to ask EventSub for: only what the settings turn on."""
+    return [(kind, '1', {}) for kind, on in ((REDEMPTION, config.redemptions_enabled), (CHEER, config.bits_enabled))
+            if on]
 
 
 class TwitchService:
@@ -25,7 +32,7 @@ class TwitchService:
         self.rules = ChatRules(self._load_config())
         self.config_lock = threading.Lock()
         self.chat = chat or TwitchChat(self.auth, self.handle, channel)
-        self.events = events or TwitchEventSub(self.auth, self.handle_event, [(REDEMPTION, '1', {})])
+        self.events = events or TwitchEventSub(self.auth, self.handle_event, subscriptions(self.rules.config))
         self.link_lock = threading.RLock()   # chat and events start and stop together
         self.gate = ReplyGate(clock)
         self.auth.on_login = self._signed_in_again
@@ -38,10 +45,11 @@ class TwitchService:
                 self.connect()
 
     def _sync_events(self):
-        """Channel points are listened to while chat is, if the settings and the sign-in allow."""
+        """Channel points and bits are listened to while chat is, if the settings and the sign-in allow."""
         with self.link_lock:
-            if (self.chat.status()['running'] and self.rules.config.redemptions_enabled
-                    and self.auth.can_read_redemptions()):
+            wanted = subscriptions(self.rules.config)
+            self.events.want(wanted)
+            if self.chat.status()['running'] and any(self.auth.has_scope(NEEDS[kind][0]) for kind, _, _ in wanted):
                 self.events.connect()
             else:
                 self.events.disconnect()
@@ -85,7 +93,10 @@ class TwitchService:
         return None
 
     def handle_event(self, kind, event):
-        """One EventSub notification. A redemption of a listed reward is a command; anything else is ignored."""
+        """One EventSub notification. A redemption of a listed reward or a cheer is a command; anything else is
+        ignored."""
+        if kind == CHEER:
+            return self._cheer(event)
         config, reward, login = self.rules.config, event.get('reward'), event.get('user_login')
         if kind != REDEMPTION or not config.redemptions_enabled or not isinstance(reward, dict):
             return None
@@ -98,16 +109,45 @@ class TwitchService:
                           text=typed if isinstance(typed, str) else '', timestamp=time.time(), user_id=user_id)
         return self.handle(message, reward=str(reward.get('title') or ''))
 
-    def handle(self, message, reward=None):
-        """One chat message, or with `reward` one redemption: the rules decide, an accepted command goes to the
-        game."""
+    def _cheer(self, event):
+        """One channel.cheer event. An anonymous one has no user."""
+        bits = event.get('bits')
+        if not self.rules.config.bits_enabled or type(bits) is not int or bits < 1:
+            return None
+        anonymous = event.get('is_anonymous') is True
+        if anonymous:
+            login, name, user_id = ANONYMOUS, ANONYMOUS, ''
+        else:
+            login = event.get('user_login')
+            if not isinstance(login, str) or not login:
+                return None
+            name, user_id = str(event.get('user_name') or login), str(event.get('user_id') or '')
+        typed = event.get('message')
+        message = Message(user=login.lower(), display_name=name,
+                          is_broadcaster=bool(user_id) and user_id == event.get('broadcaster_user_id'),
+                          text=typed if isinstance(typed, str) else '', timestamp=time.time(), user_id=user_id,
+                          is_anonymous=anonymous)
+        return self.handle(message, bits=bits)
+
+    def _heard_as_cheer(self):
+        """Will EventSub report the cheers of the chat being read?"""
+        events = self.events.status()
+        return (events['connected'] and self.chat.status()['channel'] == (self.auth.login_name() or '').lower()
+                and any(s['type'] == CHEER and s['status'] == 'enabled' for s in events['subscriptions']))
+
+    def handle(self, message, reward=None, bits=None):
+        """One chat message, with `reward` one redemption, or with `bits` one cheer: the rules decide, an accepted
+        command goes to the game."""
+        # a cheer is also a chat message: leave it to the cheer event, or it is handled (and answered) twice
+        if message.bits and self.rules.config.bits_enabled and self._heard_as_cheer():
+            return None
         found = []
 
         def unavailable():
             found.append(self.live_target())
             return None if found[0] else 'no game is connected'
 
-        action = self.rules.handle(message, unavailable=unavailable, reward=reward)
+        action = self.rules.handle(message, unavailable=unavailable, reward=reward, bits=bits)
         if action.kind == 'set':
             self.core.apply(action.colors, found[0])
         elif action.kind == 'reset':
@@ -120,11 +160,15 @@ class TwitchService:
 
     def reply(self, message, action):
         """Answers in chat, if the settings, the sign-in and the send limits allow, and logs what happened."""
-        self.rules.note_reply(action, self._reply(message, action))
+        if action.entry is not None:
+            self.rules.note_reply(action, self._reply(message, action))
 
     def _reply(self, message, action):
         """-> 'sent', 'skipped: ...' or 'failed: send error'."""
         config = self.rules.config
+        source = action.entry['source']
+        if message.is_anonymous:
+            return 'skipped: anonymous'   # nobody to answer, and "@anonymous" may be someone
         # the bridge posts as the signed-in account: skip only its own replies, so the streamer is answered too
         if message.user == (self.auth.login_name() or '').lower() and self.gate.is_ours(message.text):
             return 'skipped: own reply'
@@ -133,8 +177,8 @@ class TwitchService:
             return 'skipped: off'
         if not self.chat.can_post():
             return 'skipped: cannot post'
-        # redemptions are always the signed-in account's own: don't answer them in someone else's chat
-        if (action.entry['source'] == 'redemption'
+        # redemptions and cheers are always the signed-in account's own: don't answer them in someone else's chat
+        if (source != 'chat'
                 and self.chat.status()['channel'] != (self.auth.login_name() or '').lower()):
             return 'skipped: other channel'
         if action.kind in ('set', 'reset'):
@@ -152,6 +196,7 @@ class TwitchService:
         missing = [s for s in (REDEMPTIONS_SCOPE, BITS_SCOPE) if not self.auth.has_scope(s)] if signed_in else None
         return {'can_reply': can_reply, 'reply_notice': SIGN_IN_AGAIN if can_reply is False else None,
                 'redemptions_enabled': self.rules.config.redemptions_enabled,
+                'bits_enabled': self.rules.config.bits_enabled,
                 'missing_scopes': missing, 'eventsub': self.events.status(),
                 'last_send_error': self.chat.send_error,
                 'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],

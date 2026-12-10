@@ -8,9 +8,10 @@ Cooldowns and the per-minute limit run on `clock`; Message.timestamp is only rec
 Only accepted commands start a cooldown. The README lists the commands and rules.
 
 A channel point redemption goes through the same handle(), with the viewer's text as the command's arguments,
-so it shares the rules, cooldowns and per-minute limit with chat.
+so it shares the rules, cooldowns and per-minute limit with chat. So does a bits cheer of at least bits_min:
+its message, without the cheermotes, is the arguments (the prefix may be typed too).
 """
-import dataclasses, math, threading, time
+import dataclasses, math, re, threading, time
 from collections import deque
 
 from .colors import ALL, TUNICS, ColorError, normalize_hex, tunics_for
@@ -31,6 +32,11 @@ REFUSALS = ('usage', 'bad_color', 'tunic_not_allowed', 'color_blocked', 'color_t
             'cooldown', 'global_cooldown', 'rate_limit', 'off', 'no_game')
 WINDOW = 60.0                        # seconds, for max_per_minute
 TEXT_LIMIT = 100                     # characters of chat text kept in the log and in reasons
+# Twitch's global cheermotes, lower case: each is cheered as the word + an amount, e.g. Cheer100
+CHEERMOTES = frozenset((
+    '4head anon bday biblethump bitboss cheer cheerwhal corgo dansgame doodlecheer elegiggle failfish frankerz '
+    'heyguys kappa kreygasm mrdestructoid muxy notlikethis party pjsalt pride ripcheer seemsgood shamrock showlove '
+    'streamlabs swiftrage trihard uni vohiyo').split())
 
 
 class ConfigError(ValueError):
@@ -60,11 +66,13 @@ class Config:
     reply_refusal_cooldown: float = 10   # the same for refusal replies, counted apart; 0 = only the send limit
     redemptions_enabled: bool = False    # channel point rewards change colors too
     redemption_rewards: list = dataclasses.field(default_factory=list)   # reward titles or ids; empty = none count
+    bits_enabled: bool = False           # bits cheers change colors too
+    bits_min: int = 100                  # bits a cheer needs to count
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
         for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success',
-                    'redemptions_enabled'):
+                    'redemptions_enabled', 'bits_enabled'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
         for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown',
                     'reply_refusal_cooldown'):
@@ -75,6 +83,7 @@ class Config:
             v = getattr(self, key)
             _check(type(v) is int and v >= 0, key, 'a whole number, 0 or more')
         _check(self.log_size <= 1000, 'log_size', '1000 or less')
+        _check(type(self.bits_min) is int and self.bits_min >= 1, 'bits_min', 'a whole number, 1 or more')
         _check(isinstance(self.prefix, str) and len(self.prefix.split()) == 1, 'prefix', 'one word')
         self.prefix = self.prefix.strip().lower()
         _check(self.mode in MODES, 'mode', ' or '.join(MODES))
@@ -132,6 +141,25 @@ class Config:
         return cls(**data)
 
 
+def strip_cheermotes(text, names=None):
+    """A cheer's message without its cheermotes: known ones, and any other word of letters then digits that
+    isn't a color (ff0000, f00 and the color names stay)."""
+    def is_cheermote(word):
+        head = word.rstrip('0123456789')
+        if head == word:
+            return False
+        if head.lower() in CHEERMOTES:
+            return True
+        if not re.fullmatch(r'[A-Za-z]+[0-9]+', word):
+            return False
+        try:
+            normalize_hex(word, names)
+        except ColorError:
+            return True
+        return False
+    return ' '.join(w for w in text.replace('\U000e0000', ' ').split() if not is_cheermote(w))
+
+
 def _check(ok, key, want):
     if not ok:
         raise ConfigError('%s must be %s' % (key, want))
@@ -147,6 +175,8 @@ class Message:
     timestamp: float = 0.0
     user_id: str = ''
     id: str = ''                     # Twitch's message id: what a reply threads under
+    bits: int = 0                    # a chat message that cheers: how many bits
+    is_anonymous: bool = False       # anonymous cheers share a cooldown
 
 
 @dataclasses.dataclass(frozen=True)
@@ -192,19 +222,27 @@ class ChatRules:
         with self.lock:
             return [dict(e, colors=dict(e['colors'])) for e in self._log]
 
-    def handle(self, message, unavailable=None, reward=None):
+    def handle(self, message, unavailable=None, reward=None, bits=None):
         """`unavailable()`, asked only for a command while chat is on, returns why it can't be applied now (or None).
         Such a command is ignored and starts no cooldown.
         `reward`: the title of the channel point reward redeemed. message.text is then what the viewer typed
-        into it: only the arguments, without the prefix."""
+        into it: only the arguments, without the prefix.
+        `bits`: the amount cheered. message.text is then the cheer's message, cheermotes and all. Under bits_min it
+        is ignored, with no code, so it gets no reply."""
         with self.lock:
             text = message.text
-            if reward is not None:
+            if bits is not None:
+                text = strip_cheermotes(text, self.config.color_names())
+                if text.lower().split()[:1] != [self.config.prefix]:
+                    text = ('%s %s' % (self.config.prefix, text)).strip()
+            elif reward is not None:
                 text = ('%s %s' % (self.config.prefix, text)).strip()
             args = self._args(text)
             if args is None:
                 return Action('ignored', reason='not a command')
-            if not self.config.enabled:
+            if bits is not None and bits < self.config.bits_min:
+                action = Action('ignored', reason='below the minimum of %d bits' % self.config.bits_min)
+            elif not self.config.enabled:
                 action = Action('ignored', reason='chat control is off', code='off')
             elif unavailable and (why := unavailable()):
                 action = Action('ignored', reason=why, code='no_game')
@@ -217,7 +255,9 @@ class ChatRules:
                      'display_name': message.display_name or message.user,
                      'text': text[:TEXT_LIMIT], 'result': action.kind,
                      'colors': dict(action.colors), 'reason': action.reason,
-                     'source': 'chat' if reward is None else 'redemption'}
+                     'source': 'bits' if bits is not None else 'chat' if reward is None else 'redemption'}
+            if bits is not None:
+                entry['bits'] = bits
             if reward is not None:
                 entry['reward'] = reward[:TEXT_LIMIT]
             self._log.append(entry)
@@ -240,6 +280,7 @@ class ChatRules:
     def _decide(self, message, args):
         cfg = self.config
         mod = message.is_mod or message.is_broadcaster
+        viewer = None if message.is_anonymous else message.user.lower()
         if cfg.mods_only and not mod:
             raise _Refused('only mods can change colors right now', 'mods_only')
         usage = 'use %s [tunic] <color>' % cfg.prefix
@@ -252,7 +293,7 @@ class ChatRules:
             if cfg.reset_mods_only and not mod:
                 raise _Refused('only mods can reset', 'mods_only')
             if not mod:              # a mod's reset is the undo button: no cooldown or limit holds it back
-                self._take_turn(message.user)
+                self._take_turn(viewer)
             return Action('reset')
 
         named = args[0].lower() if args[0].lower() in TUNICS + (ALL,) else None
@@ -268,7 +309,7 @@ class ChatRules:
             raise _Refused('that color is blocked', 'color_blocked')
         if luminance(color) < cfg.min_luminance:
             raise _Refused('that color is too dark', 'color_too_dark')
-        self._take_turn(message.user)
+        self._take_turn(viewer)
         return Action('set', {t: color for t in tunics})
 
     def _tunics(self, named):
@@ -284,7 +325,7 @@ class ChatRules:
 
     def _take_turn(self, user):
         """Applies the cooldowns and the per-minute limit, and records the command if it passes."""
-        cfg, now, user = self.config, self.clock(), user.lower()
+        cfg, now = self.config, self.clock()
         for since, cooldown, what, code in ((self.user_last.get(user), cfg.user_cooldown, 'your cooldown', 'cooldown'),
                                             (self.last, cfg.global_cooldown, 'cooldown', 'global_cooldown')):
             if since is not None and now - since < cooldown:
