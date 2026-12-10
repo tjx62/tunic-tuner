@@ -47,7 +47,7 @@ Stored in `%APPDATA%\TunicBridge\settings.json` (Windows) or `$XDG_CONFIG_HOME/t
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `game_target` | `retroarch` | `soh`, `retroarch` or `azahar` (OoT3D, Europe version only); stored for the app, the picker still chooses the target per request |
+| `game_target` | `retroarch` | `soh`, `retroarch` or `azahar` (OoT3D, Europe or USA Rev 1); stored for the app, the picker still chooses the target per request |
 | `http_port` | `8814` | page and bridge API (change the picker's bridge address to match) |
 | `sail_port` | `43384` | Ship of Harkinian connects here; `0` = off |
 | `retroarch` | `127.0.0.1:55355` | RetroArch network command `host:port` |

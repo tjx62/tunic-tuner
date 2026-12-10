@@ -1,4 +1,4 @@
-"""Tunic colors in Ocarina of Time 3D, written into a running Azahar. EUROPE build only.
+"""Tunic colors in Ocarina of Time 3D, written into a running Azahar. EUROPE and USA (Rev 1).
 
 The color is not a number in RAM: it is painted into Link's 128x128 ETC1 texture (8 KB). So the green
 pixels of the original texture are repainted and the result is written where the game draws from.
@@ -12,15 +12,26 @@ copy and the commands takes a search of the game's memory (about a second).
 
 A scene load puts everything back, so a background thread looks a few times a second and paints again."""
 import struct, sys, threading, time, traceback
+from collections import namedtuple
 
 from . import etc1
 from .colors import TUNICS
 
 EUR_TITLE = 0x0004000000033600
+USA_TITLE = 0x0004000000033500
 
-# static addresses (EUR)
-PLAY_PTR = 0x005043E0        # -> GlobalContext, the running scene
-LINK_AGE = 0x0058795C        # 0 adult, 1 child
+# The static addresses, per version. Everything past them (the offsets below) is the same in both.
+#   play_ptr  -> GlobalContext, the running scene
+#   link_age     0 adult, 1 child
+Version = namedtuple('Version', 'name play_ptr link_age')
+VERSIONS = {
+    EUR_TITLE: Version('Europe', play_ptr=0x005043E0, link_age=0x0058795C),
+    # checked in the running game (TP-86): the same addresses as Europe. Rev 0 has the same title id
+    # and has not been tried; the checks on everything read below keep us from writing if it differs.
+    USA_TITLE: Version('USA (Rev 1)', play_ptr=0x005043E0, link_age=0x0058795C),
+}
+SUPPORTED = ' and '.join(v.name for v in VERSIONS.values())
+
 # offsets in GlobalContext
 PLAY_PLAYER = 0x20AC         # -> the Player actor (0 while a scene loads)
 PLAY_FRAMES = 0x5BF4         # frames since the scene loaded: going back down means it loaded again
@@ -123,16 +134,22 @@ def _words(memory, value):
         at = memory.find(key, at + 1)
 
 
+def version_of(titles):
+    """The Version of OoT3D among the running title ids, or None."""
+    return next((VERSIONS[t] for t in titles if t in VERSIONS), None)
+
+
 class Scene:
     """Where Link is right now. `key` changes when anything we found earlier may have moved."""
 
-    def __init__(self, azahar):
-        self.play = _pointer(azahar, PLAY_PTR)
+    def __init__(self, azahar, version):
+        self.play = _pointer(azahar, version.play_ptr)
         self.player = _pointer(azahar, self.play + PLAY_PLAYER)
         self.frames = _u32(azahar, self.play + PLAY_FRAMES)
-        self.child = _u32(azahar, LINK_AGE) == 1
+        self.child = _u32(azahar, version.link_age) == 1
         self.model = _pointer(azahar, _pointer(azahar, self.player + PLAYER_MODEL))
-        self.key = (self.play, self.player, self.model, self.child)
+        self.version = version
+        self.key = (version, self.play, self.player, self.model, self.child)
 
 
 class OoT3DTunicWriter:
@@ -169,17 +186,18 @@ class OoT3DTunicWriter:
         """Put the game's own colors back and stop painting.
 
         If Link is not on screen there is nothing to undo: the next scene load brings the originals."""
-        self._check_game(azahar)
+        version = self._check_game(azahar)
         with self.lock:
             self.wanted = {}
-            try:
-                scene = Scene(azahar)
-                if scene.child:
-                    self._restore_child(azahar, scene)
-                else:
-                    self._restore_adult(azahar, scene)
-            except Lost:
-                pass
+            if version:
+                try:
+                    scene = Scene(azahar, version)
+                    if scene.child:
+                        self._restore_child(azahar, scene)
+                    else:
+                        self._restore_adult(azahar, scene)
+                except Lost:
+                    pass
             self._forget()
 
     def status(self, azahar):
@@ -187,13 +205,15 @@ class OoT3DTunicWriter:
         titles = azahar.title_ids()
         if titles is None:
             return {'state': 'offline', 'message': 'Azahar is not answering'}
-        if EUR_TITLE not in titles:
+        version = version_of(titles)
+        if version is None:
             return {'state': 'unsupported', 'message': self._unsupported(titles)}
+        found = 'Ocarina of Time 3D, %s, found' % version.name
         try:
-            Scene(azahar)
+            Scene(azahar, version)
         except Lost:
-            return {'state': 'waiting', 'message': 'Ocarina of Time 3D (Europe) found; waiting for Link (load a save)'}
-        return {'state': 'ready', 'message': 'Ocarina of Time 3D (Europe) found'}
+            return {'state': 'waiting', 'message': found + '; waiting for Link (load a save)'}
+        return {'state': 'ready', 'message': found}
 
     def stop(self):
         """End the background thread (for tests)."""
@@ -222,11 +242,12 @@ class OoT3DTunicWriter:
             if not self.wanted:
                 return
             titles = azahar.title_ids()
-            if titles is None or EUR_TITLE not in titles:
+            version = version_of(titles or [])
+            if version is None:
                 self._forget()
                 return
             try:
-                scene = Scene(azahar)
+                scene = Scene(azahar, version)
                 if scene.key != self.key or scene.frames < self.frames:
                     self._forget()          # a scene loaded (or the age changed): look again
                     self.key = scene.key
@@ -299,7 +320,7 @@ class OoT3DTunicWriter:
             if self.searched is not None and time.monotonic() - self.searched < SEARCH_AGAIN:
                 return
             found = self._search_child(azahar, scene)
-            now = Scene(azahar)     # the search takes a while: did the scene change under it?
+            now = Scene(azahar, scene.version)    # the search takes a while: did the scene change under it?
             if now.key != scene.key or now.frames < scene.frames:
                 raise Lost('the scene changed during the search')
             if not found:
@@ -377,13 +398,17 @@ class OoT3DTunicWriter:
     # -- which game
 
     def _check_game(self, azahar):
-        """Raise NotSupported if Azahar is running another game. Silent if Azahar does not answer."""
+        """The running game's Version, or None if Azahar does not answer. NotSupported for any other game."""
         titles = azahar.title_ids()
-        if titles is not None and EUR_TITLE not in titles:
+        if titles is None:
+            return None
+        version = version_of(titles)
+        if version is None:
             raise NotSupported(self._unsupported(titles))
+        return version
 
     @staticmethod
     def _unsupported(titles):
         running = ', '.join('%016x' % t for t in titles) or 'no game it will name'
-        return ('Only the Europe version of Ocarina of Time 3D (title %016x) is supported; '
-                'Azahar is running %s' % (EUR_TITLE, running))
+        return ('Only the %s versions of Ocarina of Time 3D (titles %s) are supported; Azahar is running %s'
+                % (SUPPORTED, ', '.join('%016x' % t for t in VERSIONS), running))

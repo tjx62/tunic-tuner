@@ -40,7 +40,7 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 
 ### Live update in Azahar (3DS)
 
-The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Azahar](https://azahar-emu.org/), the 3DS emulator. The unmodified game works; no Randomizer needed. **Europe version only for now** (title id `0004000000033600`): any other game gets a `501` saying so, and nothing is written.
+The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Azahar](https://azahar-emu.org/), the 3DS emulator. The unmodified game works; no Randomizer needed. Supported versions: **Europe** (title id `0004000000033600`) and **USA (Rev 1)** (`0004000000033500`). USA Rev 0 has not been tested. Any other game, including the Japanese version, gets a `501` saying so, and nothing is written.
 1. In Azahar, with no game running (the box is greyed out while one runs): **Emulation → Configure → Debug → Enable RPC server**.
 2. Start the game and load a save, then start the bridge: `python tools/live_bridge.py` (it looks for Azahar at `127.0.0.1:45987`; `--azahar HOST:PORT` to change). `http://127.0.0.1:8814/status` shows `"azahar_game": {"state": "ready", ...}` (or `waiting` before a save is loaded, `unsupported` for another game).
 3. Send colors with `POST /colors?target=azahar`, or from Twitch chat. The picker page's *Game* list does not offer Azahar yet.
