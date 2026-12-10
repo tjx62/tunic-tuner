@@ -28,7 +28,8 @@ h3{margin:18px 0 8px}
 .modebtn,.act{background:var(--field);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;min-height:40px;padding:8px 14px}
 .modebtn{flex:1}
 .modebtn:first-child{border-radius:10px 0 0 10px}
-.modebtn:last-child{border-radius:0 10px 10px 0;border-left-width:0}
+.modebtn:last-child{border-radius:0 10px 10px 0}
+.modebtn+.modebtn{border-left-width:0}
 .modebtn.on{background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600}
 .act{border-radius:10px;background:var(--gold);border-color:var(--gold);color:#1b1508;font-weight:600;min-width:90px}
 button:disabled{opacity:.55;cursor:default}

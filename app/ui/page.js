@@ -6,7 +6,7 @@
   var api = U.makeApi(function (url, options) {
     return fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, options));
   });
-  var FIELDS = ['sail_port', 'retroarch'];
+  var FIELDS = ['sail_port', 'retroarch', 'azahar'];
   var target = null, lastStatus, loaded = false;
 
   function show(prefix, s) {
@@ -97,7 +97,9 @@
   $('form').addEventListener('input', function () { message(''); fieldErrors({}); });
   $('form').addEventListener('submit', function (event) {
     event.preventDefault();
-    var checked = U.validateForm({ sail_port: $('sail_port').value, retroarch: $('retroarch').value });
+    var form = {};
+    FIELDS.forEach(function (k) { form[k] = $(k).value; });
+    var checked = U.validateForm(form);
     fieldErrors(checked.errors);
     if (Object.keys(checked.errors).length) return message('Not saved. Fix the marked fields.', true);
     message('Saving…');

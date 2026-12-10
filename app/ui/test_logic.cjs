@@ -4,13 +4,17 @@ require('vm').runInThisContext(require('fs').readFileSync(require('path').join(_
 const U = globalThis.BridgeUI;
 
 // form validation, matching app/settings.py
-assert.deepStrictEqual(U.validateForm({ sail_port: ' 43384 ', retroarch: ' 127.0.0.1:55355 ' }),
-  { values: { sail_port: 43384, retroarch: '127.0.0.1:55355' }, errors: {} });
-assert.strictEqual(U.validateForm({ sail_port: '0', retroarch: 'pc:1' }).values.sail_port, 0);
+const A = '127.0.0.1:45987';
+assert.deepStrictEqual(U.validateForm({ sail_port: ' 43384 ', retroarch: ' 127.0.0.1:55355 ', azahar: ' ' + A }),
+  { values: { sail_port: 43384, retroarch: '127.0.0.1:55355', azahar: A }, errors: {} });
+assert.strictEqual(U.validateForm({ sail_port: '0', retroarch: 'pc:1', azahar: A }).values.sail_port, 0);
 for (const bad of ['', '-1', '65536', '4.5', '1e3', 'abc'])
-  assert.ok(U.validateForm({ sail_port: bad, retroarch: 'a:1' }).errors.sail_port, 'sail ' + bad);
+  assert.ok(U.validateForm({ sail_port: bad, retroarch: 'a:1', azahar: A }).errors.sail_port, 'sail ' + bad);
 for (const bad of ['', 'host', ':5', 'host:', 'host:0', 'host:65536', 'a:b:1', 'host :5', 'host:x'])
-  assert.ok(U.validateForm({ sail_port: '1', retroarch: bad }).errors.retroarch, 'retroarch ' + bad);
+{
+  assert.ok(U.validateForm({ sail_port: '1', retroarch: bad, azahar: A }).errors.retroarch, 'retroarch ' + bad);
+  assert.ok(U.validateForm({ sail_port: '1', retroarch: A, azahar: bad }).errors.azahar, 'azahar ' + bad);
+}
 
 // game status per target
 const s = (o) => Object.assign({ bridge: true, retroarch: false, info: null, soh: false, sail: true }, o);
@@ -22,6 +26,10 @@ assert.strictEqual(level('soh', s({ soh: true })), 'ok');
 assert.strictEqual(level('soh', s({ retroarch: true })), 'wait');   // the other game does not count
 assert.strictEqual(level('retroarch', s({ soh: true })), 'wait');
 assert.strictEqual(U.gameStatus('retroarch', s({ retroarch: true, info: 'GET_STATUS PLAYING x' })).hint, 'GET_STATUS PLAYING x');
+
+assert.strictEqual(level('azahar', s({ azahar: false, retroarch: true })), 'wait');
+assert.strictEqual(level('azahar', s({ azahar: true })), 'ok');
+assert.ok(U.gameStatus('azahar', s({ azahar: true })).hint.includes('not supported yet'));
 
 // browser link
 assert.strictEqual(U.linkStatus(null).level, 'bad');

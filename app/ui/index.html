@@ -27,6 +27,7 @@
     <div class="seg" role="group" aria-label="Game target">
       <button type="button" class="modebtn" data-target="soh" disabled>Ship of Harkinian</button>
       <button type="button" class="modebtn" data-target="retroarch" disabled>RetroArch</button>
+      <button type="button" class="modebtn" data-target="azahar" disabled>Azahar</button>
     </div>
     <p class="error" id="targetError" role="alert"></p>
     <div class="status" id="game" role="status">
@@ -47,6 +48,9 @@
       <label for="retroarch">RetroArch address <span>(host:port)</span></label>
       <input id="retroarch" autocomplete="off" spellcheck="false" aria-describedby="retroarchError">
       <p class="error" id="retroarchError"></p>
+      <label for="azahar">Azahar address <span>(3DS; host:port)</span></label>
+      <input id="azahar" autocomplete="off" spellcheck="false" aria-describedby="azaharError">
+      <p class="error" id="azaharError"></p>
       <div class="saverow">
         <button type="submit" class="act" id="save" disabled>Save</button>
         <span id="saveMessage" role="status"></span>

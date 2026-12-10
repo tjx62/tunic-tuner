@@ -7,9 +7,10 @@ DEFAULTS = {
     'http_port': 8814,                   # the rest mirror tools/live_bridge.py's CLI defaults
     'sail_port': 43384,                  # 0 = Sail off
     'retroarch': '127.0.0.1:55355',
+    'azahar': '127.0.0.1:45987',         # Azahar's RPC server
     'start_with_os': False,              # start when the user signs in
 }
-TARGETS = ('soh', 'retroarch')
+TARGETS = ('soh', 'retroarch', 'azahar')
 
 
 def config_dir(platform=None, env=None):
@@ -43,12 +44,12 @@ def split_hostport(text):
 def problem(key, value):
     """Why `value` is not valid for setting `key`, or None when it is."""
     if key == 'game_target':
-        return None if value in TARGETS else 'must be "soh" or "retroarch"'
+        return None if value in TARGETS else 'must be "soh", "retroarch" or "azahar"'
     if key == 'http_port':
         return None if _port(value, 1) else 'must be a whole number from 1 to 65535'
     if key == 'sail_port':
         return None if _port(value, 0) else 'must be a whole number from 0 to 65535 (0 = off)'
-    if key == 'retroarch':
+    if key in ('retroarch', 'azahar'):
         try:
             split_hostport(value)
             return None

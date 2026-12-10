@@ -6,7 +6,7 @@ class State:
     def __init__(self):
         self.lock = threading.RLock()   # held while notifying, so listeners see changes in order
         self.colors = {}                # tunic -> 'rrggbb' (lower case); absent = not set by us
-        self.target = None              # 'retroarch' | 'soh' | None
+        self.target = None              # 'retroarch' | 'soh' | 'azahar' | None
         self.listeners = []
 
     def snapshot(self):
