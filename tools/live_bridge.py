@@ -13,7 +13,8 @@ Per tunic the bridge sends `set gCosmetics.Link.<Kokiri|Goron|Zora>Tunic.Value #
 
 Azahar (3DS emulator): the bridge talks to its RPC server (--azahar, UDP 45987; in Azahar turn on
 Emulation > Configure > Debug > Enable RPC server). It repaints Link's tunic in Ocarina of Time 3D, Europe or
-USA (Rev 1), and paints it again after each area change (bridge/oot3d.py).
+USA (Rev 1), and paints it again after each area change (bridge/oot3d.py). With the tunic mod installed
+(mods/oot3d/) it only tells the mod the colors.
 
 HTTP API (CORS only for pages served from localhost / 127.0.0.1):
   GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "info": "GET_STATUS PLAYING ..."}

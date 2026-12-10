@@ -10,7 +10,10 @@ Child Link: the texture is drawn from video memory, which Azahar silently refuse
 is left in writable memory, so the model's draw commands are pointed at that copy instead. Finding the
 copy and the commands takes a search of the game's memory (about a second).
 
-A scene load puts everything back, so a background thread looks a few times a second and paints again."""
+A scene load puts everything back, so a background thread looks a few times a second and paints again.
+
+With the tunic mod installed (mods/oot3d/) none of that is needed: the game paints its own textures, and
+the bridge only writes the colors into the mod's mailbox. The mod is noticed by the mailbox's magic."""
 import struct, sys, threading, time, traceback
 from collections import namedtuple
 
@@ -54,6 +57,13 @@ SEARCH_AGAIN = 2.0           # seconds before searching again after a search tha
 
 GREEN_REFERENCE = 110.0      # a typical green value of the original tunic: that bright becomes the exact color
 
+# The tunic mod's mailbox; the layout is mods/oot3d/src/mailbox.h
+MAILBOX = 0x005C6F00
+MAILBOX_MAGIC = b'TNIC\x01'    # magic, then the version of the layout
+MAILBOX_CHANGED = MAILBOX + 0x08
+MAILBOX_COLORS = MAILBOX + 0x10  # u8 mask of the tunics to paint, then R, G, B for each tunic
+MAILBOX_SIZE = 0x10 + 1 + 3 * len(TUNICS)
+
 
 class NotSupported(Exception):
     """The game cannot take tunic colors; the message is shown to the user (HTTP 501)."""
@@ -66,7 +76,7 @@ class Lost(Exception):
 def is_tunic_green(rgb):
     """The tunic's green, as opposed to the belt, trim and everything else on the texture."""
     r, g, b = rgb
-    return g > 20 and g > r * 1.4 and g > b * 1.4
+    return g > 20 and g * 5 > r * 7 and g * 5 > b * 7     # more than 1.4 times, in whole numbers like the mod
 
 
 def recolor(texture, color):
@@ -139,6 +149,31 @@ def version_of(titles):
     return next((VERSIONS[t] for t in titles if t in VERSIONS), None)
 
 
+def read_mailbox(azahar):
+    """The tunic mod's mailbox, or None if the mod is not running (or has not had a frame of play yet)."""
+    data = azahar.read_memory(MAILBOX, MAILBOX_SIZE)
+    return data if data and data.startswith(MAILBOX_MAGIC) else None
+
+
+def post_colors(azahar, mailbox, colors):
+    """Put `colors` ({tunic: 'rrggbb'}) in the mailbox, keeping the tunics not named. None clears all.
+
+    Writes only when the mailbox says something else; the mod does the rest, also after scene loads."""
+    old = mailbox[MAILBOX_COLORS - MAILBOX:]
+    new = bytearray(old)
+    if colors is None:
+        new[0] = 0
+    else:
+        for tunic, color in colors.items():
+            i = TUNICS.index(tunic)
+            new[0] |= 1 << i
+            new[1 + 3 * i:4 + 3 * i] = bytes.fromhex(color)
+    if new != old:
+        _write(azahar, MAILBOX_COLORS, bytes(new))
+        changed = struct.unpack_from('<I', mailbox, MAILBOX_CHANGED - MAILBOX)[0]
+        _write(azahar, MAILBOX_CHANGED, struct.pack('<I', (changed + 1) & 0xFFFFFFFF))
+
+
 class Scene:
     """Where Link is right now. `key` changes when anything we found earlier may have moved."""
 
@@ -156,7 +191,8 @@ class OoT3DTunicWriter:
     """The one place that knows where OoT3D keeps its tunic colors.
 
     write() and restore() are called by the bridge. After the first write() a background thread keeps
-    the wanted colors on Link, through scene loads and age changes, until restore()."""
+    the wanted colors on Link, through scene loads and age changes, until restore(). With the tunic mod
+    the thread only has to see that the mailbox still holds them (the game may have been restarted)."""
 
     def __init__(self, interval=0.3):
         self.interval = interval
@@ -189,7 +225,13 @@ class OoT3DTunicWriter:
         version = self._check_game(azahar)
         with self.lock:
             self.wanted = {}
-            if version:
+            mailbox = read_mailbox(azahar) if version else None
+            if mailbox:
+                try:
+                    post_colors(azahar, mailbox, None)
+                except Lost:
+                    pass
+            elif version:
                 try:
                     scene = Scene(azahar, version)
                     if scene.child:
@@ -201,7 +243,9 @@ class OoT3DTunicWriter:
             self._forget()
 
     def status(self, azahar):
-        """{'state': 'offline' | 'unsupported' | 'waiting' | 'ready', 'message': text to show}."""
+        """{'state': 'offline' | 'unsupported' | 'waiting' | 'ready', 'message': text to show}.
+
+        When ready, also 'mode': 'mod' (the tunic mod paints) or 'repaint' (the bridge does)."""
         titles = azahar.title_ids()
         if titles is None:
             return {'state': 'offline', 'message': 'Azahar is not answering'}
@@ -209,11 +253,14 @@ class OoT3DTunicWriter:
         if version is None:
             return {'state': 'unsupported', 'message': self._unsupported(titles)}
         found = 'Ocarina of Time 3D, %s, found' % version.name
+        mod = read_mailbox(azahar) is not None
+        if mod:
+            found += ', with the tunic mod'
         try:
             Scene(azahar, version)
         except Lost:
             return {'state': 'waiting', 'message': found + '; waiting for Link (load a save)'}
-        return {'state': 'ready', 'message': found}
+        return {'state': 'ready', 'mode': 'mod' if mod else 'repaint', 'message': found}
 
     def stop(self):
         """End the background thread (for tests)."""
@@ -247,6 +294,11 @@ class OoT3DTunicWriter:
                 self._forget()
                 return
             try:
+                mailbox = read_mailbox(azahar)
+                if mailbox:
+                    self._forget()
+                    post_colors(azahar, mailbox, self.wanted)
+                    return
                 scene = Scene(azahar, version)
                 if scene.key != self.key or scene.frames < self.frames:
                     self._forget()          # a scene loaded (or the age changed): look again
