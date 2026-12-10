@@ -68,7 +68,7 @@ The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not
 
 ### Where the Twitch token lives
 
-`<config dir>/twitch_token.json`, in `%APPDATA%\tunic-picker-bridge` or `~/.config/tunic-picker-bridge` (`bridge/twitch_auth.py:47-67`, `--config-dir`). `write_private_json` creates the folder `0700` and the file `0600` and replaces it atomically; I checked both modes. On Windows those modes mean little: the file relies on your user profile's default permissions. The token is a public-client token with `chat:read chat:edit` only (no secret, 30-day refresh), never logged or returned by any route (`test_sign_in_connect_logout_without_leaking_tokens`). A process running as you can read it; that is the same trust boundary as your other files.
+`<config dir>/twitch_token.json`, in `%APPDATA%\tunic-picker-bridge` or `~/.config/tunic-picker-bridge` (`bridge/twitch_auth.py:47-67`, `--config-dir`). `write_private_json` creates the folder `0700` and the file `0600` and replaces it atomically; I checked both modes. On Windows those modes mean little: the file relies on your user profile's default permissions. The token is a public-client token with `chat:read chat:edit channel:read:redemptions bits:read` only: read and send chat, read channel point redemptions and bits (no secret, 30-day refresh; the file also holds your account name, numeric id and those scopes), never logged or returned by any route (`test_sign_in_connect_logout_without_leaking_tokens`). A process running as you can read it; that is the same trust boundary as your other files.
 
 ### `tools/live_bridge.py`
 
