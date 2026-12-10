@@ -12,7 +12,7 @@
     $('chatKinds').appendChild(label);
   });
   var config = null, saver = null, logKey = '', fades = {};
-  var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute'];
+  var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'redemption_rewards', 'bits_min'];
   var PATHS = { login: '/twitch/login', cancel: '/twitch/logout', logout: '/twitch/logout',
                 connect: '/twitch/connect', disconnect: '/twitch/disconnect' };
 
@@ -40,6 +40,9 @@
     var r = $('chatReply'), rt = v.reply ? v.reply.text : '';
     if (r.textContent !== rt) r.textContent = rt;
     r.hidden = !v.reply; r.className = v.reply && v.reply.bad ? 'bad' : 'xsub';
+    var ev = $('chatEvents'), evt = v.events ? v.events.text : '';
+    if (ev.textContent !== evt) ev.textContent = evt;
+    ev.hidden = !v.events; ev.className = v.events && v.events.bad ? 'bad' : 'xsub';
     if (v.code) {
       $('chatUserCode').textContent = v.code.code;
       var a = $('chatLink');
@@ -66,11 +69,12 @@
     TEXT.forEach(function (k) {
       if (!busy(k) && document.activeElement !== el[k]) el[k].value = f[k];
     });
-    ['mods_only', 'block_dark', 'reply_on_errors', 'reply_on_success'].forEach(function (k) {
+    ['mods_only', 'block_dark', 'reply_on_errors', 'reply_on_success', 'redemptions_enabled', 'bits_enabled'].forEach(function (k) {
       if (!busy(k)) el[k].checked = f[k];
     });
     if (!busy('tunics')) C.TUNICS.forEach(function (t) { el[t].checked = f.tunics[t]; });
     $('chatReplies').hidden = !c.reply_kinds;
+    $('chatPoints').hidden = !c.redemption_rewards;   /* an older bridge */
     if (!busy('kinds')) C.REPLY_KINDS.forEach(function (k) { el['reply_' + k[0]].checked = f.kinds[k[0]]; });
   }
 
@@ -82,7 +86,9 @@
     return { enabled: enabled.checked, reply_on_errors: el.reply_on_errors.checked, reply_on_success: el.reply_on_success.checked, kinds: kinds,
              prefix: el.prefix.value, mods_only: el.mods_only.checked, user_cooldown: el.user_cooldown.value,
              global_cooldown: el.global_cooldown.value, max_per_minute: el.max_per_minute.value,
-             tunics: tunics, block_dark: el.block_dark.checked };
+             tunics: tunics, block_dark: el.block_dark.checked,
+             redemptions_enabled: el.redemptions_enabled.checked, redemption_rewards: el.redemption_rewards.value,
+             bits_enabled: el.bits_enabled.checked, bits_min: el.bits_min.value };
   }
 
   /* the line next to a setting: Saving…, Saved, or what is wrong */
@@ -115,12 +121,13 @@
     rows.forEach(function (r) {
       var li = document.createElement('li'); li.className = r.ok ? 'ok' : '';
       var who = document.createElement('b'); who.textContent = r.who;
+      var from = document.createElement('span'); from.className = 'src'; from.textContent = r.source;
       var what = document.createElement('span'); what.textContent = ' ' + r.what;
       var out = document.createElement('div'); out.className = 'out';
       var when = r.time ? new Date(r.time * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' : '';
       out.textContent = when + r.outcome;
       r.colors.forEach(function (h) { var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = h; sw.title = h; out.appendChild(sw); });
-      li.appendChild(who); li.appendChild(what); li.appendChild(out); ul.appendChild(li);
+      li.appendChild(who); li.appendChild(from); li.appendChild(what); li.appendChild(out); ul.appendChild(li);
     });
   }
 
@@ -182,7 +189,8 @@
     if (TEXT.indexOf(e.target.name) >= 0) saver.commit(e.target.name);
   });
   form.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && TEXT.indexOf(e.target.name) >= 0) { e.preventDefault(); saver.commit(e.target.name); }
+    /* in the reward list Enter starts the next line */
+    if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && TEXT.indexOf(e.target.name) >= 0) { e.preventDefault(); saver.commit(e.target.name); }
   });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
 

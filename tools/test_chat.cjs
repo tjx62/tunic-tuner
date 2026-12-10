@@ -90,10 +90,55 @@ assert.deepStrictEqual(rows.map(r => [r.outcome, r.ok]), [
   ['Applied: back to the game’s colors', true], ['Applied to zora', true]]);
 assert.deepStrictEqual(rows[3].colors, ['#0000ff']);
 assert.deepStrictEqual(C.describeEntry(entry({ colors: { kokiri: 'ff0000', goron: 'ff0000', zora: 'ff0000' } })),
-  { who: 'Viewer', what: '!tunic red', outcome: 'Applied to all tunics', ok: true, colors: ['#ff0000'], time: 1 });
+  { who: 'Viewer', source: 'Chat', what: '!tunic red', outcome: 'Applied to all tunics', ok: true, colors: ['#ff0000'], time: 1 });
 
 assert.deepStrictEqual([C.describeEntry(entry({ reply: 'sent' })).outcome.split(' · ')[1],
   C.describeEntry(entry({ reply: 'skipped: viewer limit' })).outcome.split(' · ')[1]], ['Reply sent', 'No reply (viewer limit)']);
+
+assert.deepStrictEqual([{ source: 'chat' }, { source: 'redemption', reward: 'Change tunic color' },
+  { source: 'bits', bits: 500 }].map((e) => C.describeEntry(entry(e)).source),
+  ['Chat', 'Channel points: Change tunic color', 'Bits: 500']);
+
+// ---- channel points and bits ----
+const points = { ...config, redemptions_enabled: false, redemption_rewards: ['Change tunic color', 'abc-123'],
+  bits_enabled: false, bits_min: 100 };
+const pf = C.formFromConfig(points);
+assert.strictEqual(pf.redemption_rewards, 'Change tunic color\nabc-123');
+assert.deepStrictEqual(C.applyFields(points, pf, C.FIELDS), points);
+const on2 = C.applyFields(points, { ...pf, redemptions_enabled: true, redemption_rewards: ' Red, Blue tunic ,\r\n\nid-1,',
+  bits_enabled: true, bits_min: ' 50 ' }, C.FIELDS);
+assert.deepStrictEqual([on2.redemptions_enabled, on2.redemption_rewards, on2.bits_enabled, on2.bits_min],
+  [true, ['Red', 'Blue tunic', 'id-1'], true, 50]);
+// a bridge without them is never sent them
+assert.deepStrictEqual(C.applyFields(config, { ...pf, bits_enabled: true }, C.FIELDS), config);
+for (const v of ['', '0', '-1', '1.5', 'x']) assert.ok(C.fieldError({ ...pf, bits_min: v }, 'bits_min'), v);
+assert.strictEqual(C.fieldError({ ...pf, bits_min: '1' }, 'bits_min'), null);
+
+const REDEEM = 'channel.channel_points_custom_reward_redemption.add';
+const live = { ...signed, running: true, connected: true, can_reply: true, redemptions_enabled: true, bits_enabled: true };
+const es = (e) => ({ running: true, connected: true, last_error: null, notice: null,
+  subscriptions: [{ type: REDEEM, status: 'enabled' }, { type: 'channel.cheer', status: 'enabled' }], ...e });
+const ev = (e, extra) => view({ ...live, eventsub: es(e), ...extra }).events;
+assert.deepStrictEqual(ev({}), { text: 'Listening for channel points and bits.', bad: false });
+assert.deepStrictEqual(ev({}, { bits_enabled: false }), { text: 'Listening for channel points.', bad: false });
+assert.strictEqual(ev({}, { bits_enabled: false, redemptions_enabled: false }), null);
+assert.strictEqual(view(signed).events, null);                                // an older bridge
+assert.strictEqual(view({ eventsub: es({}), bits_enabled: true }).events, null);   // signed out
+// a missing permission: said clearly, with a button to sign in again
+const scope = view({ ...live, eventsub: es({ notice: 'Sign in again to enable bits',
+  subscriptions: [{ type: REDEEM, status: 'enabled' }, { type: 'channel.cheer', status: 'needs_sign_in' }] }) });
+assert.deepStrictEqual(scope.events, { text: 'Sign in again to enable bits. Listening for channel points.', bad: true });
+assert.deepStrictEqual(scope.buttons, ['login', 'disconnect', 'logout']);
+assert.deepStrictEqual(view({ ...live, can_reply: false, eventsub: es({ notice: 'Sign in again to enable bits' }) }).buttons,
+  ['login', 'disconnect', 'logout']);                                         // one button, not two
+const off = { connected: false, subscriptions: [] };
+assert.deepStrictEqual(ev({ ...off }), { text: 'Connecting to channel points and bits…', bad: false });
+assert.deepStrictEqual(ev({ ...off, last_error: 'Twitch went quiet' }),
+  { text: 'Not listening for channel points and bits: Twitch went quiet', bad: true });
+assert.deepStrictEqual(ev({ ...off, running: false }, { running: false, connected: false }),
+  { text: 'Not listening for channel points and bits until you press Connect.', bad: false });
+assert.deepStrictEqual(ev({ subscriptions: [{ type: REDEEM, status: 'enabled' }, { type: 'channel.cheer', status: 'refused' }],
+  last_error: 'bits: refused' }), { text: 'Listening for channel points. Not listening for bits: bits: refused', bad: true });
 
 // ---- state diffing and following ----
 const red = { kokiri: '#ff0000', goron: '#ff0000', zora: '#ff0000' };

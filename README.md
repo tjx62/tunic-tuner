@@ -57,7 +57,7 @@ The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Az
 
 ## Twitch chat
 
-Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions and bits (`channel:read:redemptions`, `bits:read`): viewers can [spend channel points](#channel-point-rewards) or [cheer bits](#bits-cheers) for a color. An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions and bits (`channel:read:redemptions`, `bits:read`): viewers can [spend channel points](#channel-point-rewards) or [cheer bits](#bits-cheers) for a color. An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules, the channel points and bits settings, and the recent requests (each marked chat, channel points or bits). The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
 1. Start the bridge: `python tools/live_bridge.py`
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
@@ -126,7 +126,7 @@ The bridge answers as the signed-in account, threaded under the viewer's message
 Viewers spend channel points on a color. Twitch only has channel points for Affiliates and Partners.
 
 1. In the Twitch dashboard (**Viewer Rewards > Channel Points > Manage Rewards**), add a custom reward, for example **Change tunic color**, and turn on **Require Viewer to Enter Text**. Say in its description what to type: `red`, `#3b9b24` or `zora blue`.
-2. Put the reward's title in the settings. `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
+2. In the picker, open **Channel points and bits**, tick **Rewards change colors** and type the reward's title. Or with `curl`: `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
    ```json
    "redemptions_enabled": true, "redemption_rewards": ["Change tunic color"]
    ```
@@ -144,7 +144,7 @@ What the viewer types is read like what follows `!tunic` in chat (`red`, `zora b
 ### Bits cheers
 Viewers cheer bits with a color in the message, for example `Cheer100 red` or `Cheer500 zora blue`. Twitch only has bits for Affiliates and Partners.
 
-1. Turn it on in the settings and pick the smallest cheer that counts. `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
+1. In the picker, open **Channel points and bits**, tick **Cheers change colors** and set **Minimum bits per cheer**. Or with `curl`: `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
    ```json
    "bits_enabled": true, "bits_min": 100
    ```
