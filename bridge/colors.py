@@ -7,6 +7,8 @@ import re
 
 TUNICS = ('kokiri', 'goron', 'zora')
 ALL = 'all'   # same mode: one color on every tunic
+# The game's own tunic colors (sTunicColors in the decomp's z_player_lib.c; same bytes in the NTSC-U 1.2 ROM).
+VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
 HEX6 = re.compile(r'^#?([0-9a-fA-F]{6})$')
 HEX3 = re.compile(r'^#?([0-9a-fA-F]{3})$')
 
