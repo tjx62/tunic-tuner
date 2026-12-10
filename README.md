@@ -38,11 +38,20 @@ Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
 - SoH gets the exact picker hex: it renders the tunic's color directly, so none of the N64 conversion is needed.
 - **Docker setup** (compose project `tunic-picker`, app on `http://localhost:8812`): the bridge is *not* in the container. The game runs on the Windows host, so run the bridge on the Windows host too (`python tools/live_bridge.py`); your browser reaches it at `http://127.0.0.1:8814` and SoH connects to `127.0.0.1:43384`, both on the same host. If the game runs in WSL or another machine, start the bridge with `--bind 0.0.0.0` and point SoH's Sail host (`gRemote.Sail.Host`) at the bridge machine.
 
-### Azahar (3DS): connection only, no live colors yet
+### Live update in Azahar (3DS)
 
-The bridge can talk to [Azahar](https://azahar-emu.org/), the 3DS emulator, but **it cannot change tunic colors in Ocarina of Time 3D yet**: where the game keeps them is still being worked out. Until then `POST /colors?target=azahar` answers `501` with a "not supported yet" message, and the picker's *Game* list does not offer Azahar.
+The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Azahar](https://azahar-emu.org/), the 3DS emulator. The unmodified game works; no Randomizer needed. **Europe version only for now** (title id `0004000000033600`): any other game gets a `501` saying so, and nothing is written.
 1. In Azahar, with no game running (the box is greyed out while one runs): **Emulation → Configure → Debug → Enable RPC server**.
-2. Start the game, then the bridge: `python tools/live_bridge.py` (it looks for Azahar at `127.0.0.1:45987`; `--azahar HOST:PORT` to change). `http://127.0.0.1:8814/status` says `"azahar": true`.
+2. Start the game and load a save, then start the bridge: `python tools/live_bridge.py` (it looks for Azahar at `127.0.0.1:45987`; `--azahar HOST:PORT` to change). `http://127.0.0.1:8814/status` shows `"azahar_game": {"state": "ready", ...}` (or `waiting` before a save is loaded, `unsupported` for another game).
+3. Send colors with `POST /colors?target=azahar`, or from Twitch chat. The picker page's *Game* list does not offer Azahar yet.
+   ```
+   curl -X POST "http://127.0.0.1:8814/colors?target=azahar" -d '{"kokiri":"#d01818","goron":"#ffd000","zora":"#e040e0"}'
+   curl -X POST "http://127.0.0.1:8814/restore?target=azahar"
+   ```
+- **Area changes:** the game reloads Link's own colors on every area change (door, loading zone, void-out). The bridge notices and paints again; you may see green for a moment. It also follows growing up and back, and changing tunics.
+- Child Link wears only the Kokiri tunic, so only the `kokiri` color shows on them. Adult Link has a color for each of the three.
+- `restore` puts the game's own colors back and stops repainting.
+- The color is painted into the tunic's texture, so shading and the belt stay as they were.
 - **Only on a network you trust.** Azahar's RPC server has no password and listens on **all network interfaces** (UDP 45987), so anyone who can reach your computer can read and write the game's memory while it is on. Turn it off when you don't need it, and don't let your firewall open it to others.
 
 ## Twitch chat
@@ -56,7 +65,7 @@ Viewers change the tunic colors from your Twitch chat. The bridge reads chat (sc
 
 Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
 
-**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors.
+**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch, else Azahar with Ocarina of Time 3D. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors; on SoH and Azahar it restores the game's own.
 
 **Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in (readable only by you where the system supports file modes; keep it private) and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
 
@@ -121,7 +130,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. 
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — non-root nginx-unprivileged (pinned alpine) image serving only the runtime files on port 8080; compose maps host 8812 -> 8080 with a healthcheck
 - `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail / Azahar UDP)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer, not filled in yet), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures; `etc1.py` is their format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers (security headers/CSP are in `docker/security-headers.conf`)
 

@@ -17,7 +17,7 @@ class Core:
     def apply(self, colors, target='retroarch'):
         """colors: {tunic: 'rrggbb'} from bridge.colors; target: 'retroarch', 'soh' (needs Sail) or 'azahar'.
 
-        Raises oot3d.NotSupported (nothing recorded) when the game cannot take colors yet."""
+        Raises oot3d.NotSupported (nothing recorded) when Azahar runs a game that cannot take colors."""
         if not self.has_target(target):
             raise ValueError('unknown target: %r' % target)
         if not colors:
@@ -32,8 +32,9 @@ class Core:
             self.state.update(colors, target)
 
     def restore(self, target='soh'):
-        if target != 'soh' or not self.sail:
-            raise ValueError('restore is for target=soh')
+        """The game's own colors again: 'soh' or 'azahar' (RetroArch has no way to ask for that)."""
+        if target not in ('soh', 'azahar') or not self.has_target(target):
+            raise ValueError('restore is for target=soh or azahar')
         with self.lock:
-            self.sail.restore()
+            (self.sail if target == 'soh' else self.azahar).restore()
             self.state.restore(target)

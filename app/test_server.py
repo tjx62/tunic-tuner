@@ -87,9 +87,10 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get_json('state')['colors'], {})
 
     def test_azahar_target(self):
-        code, body = request(self.url + 'colors?target=azahar', {'kokiri': '#010203'})
-        self.assertEqual(code, 501)
-        self.assertIn('not supported yet', json.loads(body)['error'])
+        # nothing listens on the test's Azahar port: the color is kept for when the game shows up
+        self.addCleanup(self.bridge.azahar.tunics.stop)
+        self.assertEqual(request(self.url + 'colors?target=azahar', {'kokiri': '#010203'})[0], 200)
+        self.assertEqual(self.get_json('state')['target'], 'azahar')
         self.assertEqual(request(self.url + 'settings', {'game_target': 'azahar'})[0], 200)
         code, body = request(self.url + 'settings', {'azahar': '127.0.0.1:1'})
         self.assertEqual((code, json.loads(body)['restart_required']), (200, True))

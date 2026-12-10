@@ -60,7 +60,8 @@ class TwitchService:
         """The game colors go to now: the last one used if still there, else whichever answers. None = no game."""
         core = self.core
         reachable = {'soh': lambda: bool(core.sail and core.sail.connected()),
-                     'retroarch': lambda: core.ra.status() is not None}
+                     'retroarch': lambda: core.ra.status() is not None,
+                     'azahar': lambda: bool(core.azahar) and core.azahar.game_status()['state'] in ('ready', 'waiting')}
         last = core.state.snapshot()['target']
         for target in sorted(reachable, key=lambda t: t != last):   # stable: soh first when there is no last
             if reachable[target]():
@@ -79,8 +80,8 @@ class TwitchService:
         if action.kind == 'set':
             self.core.apply(action.colors, found[0])
         elif action.kind == 'reset':
-            if found[0] == 'soh':
-                self.core.restore('soh')
+            if found[0] in ('soh', 'azahar'):
+                self.core.restore(found[0])
             else:
                 self.core.apply(dict(VANILLA), found[0])
         self.reply(message, action)

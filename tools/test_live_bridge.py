@@ -122,6 +122,7 @@ class FakeAzahar(threading.Thread):
         super().__init__(daemon=True)
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.s.bind(('127.0.0.1', 0))
         self.got = []; self.memory = {}; self.answer = True; self.refuse = False; self.stray = False
+        self.title = 0x0004000000033600      # OoT3D, Europe
     def run(self):
         while True:
             try: d, a = self.s.recvfrom(65535)
@@ -134,6 +135,7 @@ class FakeAzahar(threading.Thread):
             if self.refuse: pass
             elif kind == 1: out = bytes(self.memory.get(addr + i, 0) for i in range(n))
             elif kind == 2: self.memory.update((addr + i, b) for i, b in enumerate(d[24:24 + n]))
+            elif kind == 3: out = struct.pack('<IIQ8s', 1, 11, self.title, b'CtrApp')   # count, id, title, name
             if self.stray:   # a late reply to some earlier request: the client must skip it
                 self.s.sendto(struct.pack('<IIII', version, rid ^ 1, kind, 4) + b'old!', a)
             self.s.sendto(struct.pack('<IIII', version, rid, kind, len(out)) + out, a)
@@ -150,6 +152,7 @@ class AzaharTests(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = 'http://127.0.0.1:%d' % self.srv.server_address[1]
     def tearDown(self):
+        self.azahar.tunics.stop() if hasattr(self.azahar.tunics, 'stop') else None
         self.srv.shutdown(); self.srv.server_close(); self.fake.s.close(); self.ra.s.close()
     def req(self, path, body=None):
         r = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode())
@@ -197,21 +200,40 @@ class AzaharTests(unittest.TestCase):
 
     def test_status_true_and_false(self):
         self.assertIs(self.req('/status')[1]['azahar'], True)
-        self.assertEqual(struct.unpack('<II', self.fake.got[-1][16:]), (0x00100000, 4))
+        self.assertEqual(struct.unpack('<II', self.fake.got[0][16:]), (0x00100000, 4))
         self.fake.answer = False
-        self.assertIs(self.req('/status')[1]['azahar'], False)
+        status = self.req('/status')[1]
+        self.assertEqual((status['azahar'], status['azahar_game']), (False, None))
         self.fake.s.close()           # nothing listening at all
         self.assertFalse(self.azahar.status())
 
-    def test_colors_say_not_supported_yet(self):
-        code, body = self.req('/colors?target=azahar', {'kokiri': '#123456'})
-        self.assertEqual(code, 501)
-        self.assertIn('not supported yet', body['error'])
-        time.sleep(0.1)
-        self.assertEqual((self.fake.got, self.ra.got), ([], []))     # nothing written anywhere
+    def test_title_ids(self):
+        self.assertEqual(self.azahar.title_ids(), [0x0004000000033600])
+        self.assertEqual(struct.unpack('<IIII', self.fake.got[-1][:16])[2:], (3, 8))
+        self.fake.refuse = True       # answered, but names no program
+        self.assertEqual(self.azahar.title_ids(), [])
+        self.fake.answer = False
+        self.assertIsNone(self.azahar.title_ids())
+
+    def test_colors_and_restore_for_the_europe_game(self):
+        self.assertEqual(self.req('/colors?target=azahar', {'kokiri': '#123456'})[0], 200)
+        self.assertEqual(self.req('/state')[1], {'target': 'azahar', 'colors': {'kokiri': '#123456'}})
+        self.assertEqual(self.req('/status')[1]['azahar_game']['state'], 'waiting')   # no Link in this memory
+        self.assertEqual(self.req('/restore?target=azahar', {})[0], 200)
+        self.assertEqual(self.req('/state')[1]['colors'], {})
+        self.assertEqual(self.req('/restore?target=retroarch', {})[0], 400)
+        self.assertEqual(self.ra.got.count('GET_STATUS'), len(self.ra.got))          # nothing went to RetroArch
+
+    def test_another_game_is_not_supported(self):
+        self.fake.title = 0x0004000000033500          # the USA build
+        for path in ('/colors?target=azahar', '/restore?target=azahar'):
+            code, body = self.req(path, {'kokiri': '#123456'})
+            self.assertEqual(code, 501)
+            self.assertIn('Europe', body['error'])
+        self.assertEqual(self.req('/status')[1]['azahar_game']['state'], 'unsupported')
         self.assertEqual(self.req('/state')[1], {'target': None, 'colors': {}})
+        self.assertFalse([d for d in self.fake.got if struct.unpack('<I', d[8:12])[0] == 2])   # nothing written
         self.assertEqual(self.req('/colors?target=azahar', {'kokiri': 'zz'})[0], 400)
-        self.assertEqual(self.req('/restore?target=azahar', {})[0], 400)
 
     def test_writer_hook_gets_the_colors(self):
         seen = []
