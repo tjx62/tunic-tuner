@@ -33,11 +33,15 @@ GORON = texture(BELT, diff_block((20, 3, 2)))
 ZORA = texture(BELT, diff_block((2, 6, 20)))
 
 
+JAPAN_TITLE = 0x0004000000033400    # not supported
+
+
 class FakeGame:
     """What the writer sees of Azahar: memory, the running title, and writes to video memory ignored."""
 
-    def __init__(self):
-        self.titles = [oot3d.EUR_TITLE]
+    def __init__(self, title=oot3d.EUR_TITLE):
+        self.titles = [title]
+        self.version = oot3d.VERSIONS[title]
         self.memory = {0x500000: bytearray(0x90000), H: bytearray(SIZE), L: bytearray(SIZE),
                        oot3d.VRAM: bytearray(SIZE)}
         self.writes = []
@@ -78,8 +82,8 @@ class FakeGame:
 
     def load(self, child, frames=100):
         """A freshly loaded scene: everything is the game's own again."""
-        self.word(oot3d.PLAY_PTR, PLAY)
-        self.word(oot3d.LINK_AGE, 1 if child else 0)
+        self.word(self.version.play_ptr, PLAY)
+        self.word(self.version.link_age, 1 if child else 0)
         self.word(PLAY + oot3d.PLAY_PLAYER, PLAYER)
         self.word(PLAY + oot3d.PLAY_FRAMES, frames)
         self.word(PLAYER + oot3d.PLAYER_MODEL, MANAGER)
@@ -180,10 +184,12 @@ class GreenRuleTests(unittest.TestCase):
 
 
 class WriterTests(unittest.TestCase):
+    title = oot3d.EUR_TITLE
+
     def setUp(self):
         self.addCleanup(setattr, oot3d, 'REGION', oot3d.REGION)
         oot3d.REGION = SIZE
-        self.game = FakeGame()
+        self.game = FakeGame(self.title)
         self.writer = OoT3DTunicWriter()
         self.writer._run = lambda azahar: None     # the tests take each look themselves
 
@@ -325,10 +331,11 @@ class WriterTests(unittest.TestCase):
     # -- which game, and when
 
     def test_another_game_is_refused(self):
-        self.game.titles = [0x0004000000033500]
+        self.game.titles = [JAPAN_TITLE]
         with self.assertRaises(NotSupported) as e:
             self.writer.write(self.game, {'kokiri': 'd01818'})
-        self.assertIn('0004000000033500', str(e.exception))
+        self.assertIn('0004000000033400', str(e.exception))
+        self.assertIn('Europe and USA (Rev 1)', str(e.exception))
         with self.assertRaises(NotSupported):
             self.writer.restore(self.game)
         self.assertEqual(self.writer.status(self.game)['state'], 'unsupported')
@@ -337,7 +344,7 @@ class WriterTests(unittest.TestCase):
     def test_switching_to_another_game_stops_the_writing(self):
         self.game.load_adult()
         self.writer.write(self.game, {'kokiri': 'd01818'})
-        self.game.titles = [0x0004000000033500]
+        self.game.titles = [JAPAN_TITLE]
         self.look()
         self.assertEqual(self.game.writes, [])
 
@@ -346,7 +353,7 @@ class WriterTests(unittest.TestCase):
         self.writer.write(self.game, {'kokiri': 'd01818'})
         self.assertEqual(self.writer.status(self.game)['state'], 'offline')
         self.look()
-        self.game.titles = [oot3d.EUR_TITLE]
+        self.game.titles = [self.title]
         self.assertEqual(self.writer.status(self.game)['state'], 'waiting')
         self.look()                                        # title screen: no Link yet
         self.assertEqual(self.game.writes, [])
@@ -387,6 +394,33 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(core.state.snapshot()['colors'], {})
         self.game.titles = None
         self.assertIsNone(TwitchService.live_target(service))
+
+
+class UsaWriterTests(WriterTests):
+    """Every writer test again, as the USA game."""
+    title = oot3d.USA_TITLE
+
+
+class VersionTests(unittest.TestCase):
+    def test_each_title_gets_its_table(self):
+        self.assertEqual(oot3d.version_of([0x0004000000033600]).name, 'Europe')
+        self.assertEqual(oot3d.version_of([0x0004000000033500]).name, 'USA (Rev 1)')
+        # other processes may run beside the game
+        self.assertEqual(oot3d.version_of([0x0004013000003202, 0x0004000000033500]).name, 'USA (Rev 1)')
+
+    def test_unknown_titles_have_none(self):
+        for titles in ([], [JAPAN_TITLE], [0x0004000000030800]):
+            self.assertIsNone(oot3d.version_of(titles), titles)
+
+    def test_usa_table(self):
+        usa = oot3d.VERSIONS[oot3d.USA_TITLE]
+        self.assertEqual((usa.play_ptr, usa.link_age), (0x005043E0, 0x0058795C))
+
+    def test_status_names_the_version(self):
+        for title, name in ((oot3d.EUR_TITLE, 'Europe'), (oot3d.USA_TITLE, 'USA (Rev 1)')):
+            status = OoT3DTunicWriter().status(FakeGame(title))
+            self.assertEqual(status['state'], 'waiting')
+            self.assertIn(name, status['message'])
 
 
 if __name__ == '__main__':
