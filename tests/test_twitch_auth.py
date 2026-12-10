@@ -1,4 +1,5 @@
 import json, os, stat, sys, tempfile, threading, unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
@@ -152,6 +153,40 @@ class Scopes(Base):
     def test_signed_out_has_no_scopes(self):
         self.assertEqual((self.auth.can_read_redemptions(), self.auth.can_read_bits(), self.auth.user_id()),
                          (False, False, None))
+
+
+class Store(Base):
+    def test_the_file_is_not_deleted_or_replaced_while_being_read(self):
+        """Windows refuses both while the file is open, and status is read while the sign-in changes."""
+        store = self.auth.store
+        data = {'access_token': 'a', 'refresh_token': 'r'}
+        for change, name in ((store.delete, 'remove'), (lambda: store.save(data), 'replace')):
+            store.save(data)
+            reading, finish, open_now = threading.Event(), threading.Event(), []
+            load, real = json.load, getattr(os, name)
+
+            def slow_load(f):
+                open_now.append(1)
+                reading.set()
+                finish.wait(0.2)
+                result = load(f)
+                open_now.pop()
+                return result
+
+            def like_windows(*a):
+                if open_now:
+                    raise PermissionError(13, 'the file is in use')
+                real(*a)
+
+            with mock.patch('json.load', slow_load), mock.patch('os.' + name, like_windows):
+                reader = threading.Thread(target=store.load)
+                reader.start()
+                self.assertTrue(reading.wait(5))
+                try:
+                    change()
+                finally:
+                    finish.set()
+                    reader.join()
 
 
 class Plumbing(unittest.TestCase):
