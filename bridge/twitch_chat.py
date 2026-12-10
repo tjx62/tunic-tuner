@@ -60,12 +60,16 @@ def parse_line(line):
     return tags, nick, words[0].upper() if words else '', words[1:]
 
 
+def _count(value):
+    return int(value) if value and value.isascii() and value.isdigit() and len(value) < 12 else 0
+
+
 def to_message(tags, nick, text, timestamp):
     badges = {b.partition('/')[0] for b in tags.get('badges', '').split(',')}
     return Message(user=nick.lower(), display_name=tags.get('display-name') or nick,
                    is_mod=tags.get('mod') == '1' or 'moderator' in badges,
                    is_broadcaster='broadcaster' in badges, text=text, timestamp=timestamp,
-                   user_id=tags.get('user-id', ''), id=tags.get('id', ''))
+                   user_id=tags.get('user-id', ''), id=tags.get('id', ''), bits=_count(tags.get('bits')))
 
 
 class _Retry(Exception):

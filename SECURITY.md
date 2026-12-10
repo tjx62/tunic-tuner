@@ -39,10 +39,10 @@ CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`,
 | `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
 | `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:148`) |
 | `POST /twitch/login` | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
-| `POST /twitch/logout` | Deletes the saved token and disconnects chat and channel points |
-| `POST /twitch/connect`, `/disconnect` | Start/stop reading chat and, if turned on, channel point redemptions |
-| `GET/PUT /chat/config` | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count) |
-| `GET /chat/recent` | Recent chat commands and reward redemptions, with usernames and what they typed |
+| `POST /twitch/logout` | Deletes the saved token and disconnects chat, channel points and bits |
+| `POST /twitch/connect`, `/disconnect` | Start/stop reading chat and, if turned on, channel point redemptions and bits cheers |
+| `GET/PUT /chat/config` | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits) |
+| `GET /chat/recent` | Recent chat commands, reward redemptions and bits cheers, with usernames, what they typed and the bits cheered |
 
 The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not serve them (verified: 404). No endpoint returns or accepts a Twitch token.
 

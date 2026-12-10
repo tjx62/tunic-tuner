@@ -197,6 +197,13 @@ def redemption(typed, title='Change Tunic', reward_id='reward-id-1', user='viewe
             'status': 'unfulfilled', 'reward': {'id': reward_id, 'title': title, 'cost': 100, 'prompt': ''}}
 
 
+def cheer(message, bits=100, user='viewer', user_id='42'):
+    """The event of channel.cheer v1. user=None makes it anonymous."""
+    return {'is_anonymous': user is None, 'user_id': user and user_id, 'user_login': user,
+            'user_name': user and user.title(), 'broadcaster_user_id': '1234', 'broadcaster_user_login': 'streamer',
+            'message': message, 'bits': bits}
+
+
 class Game:
     """Both outputs: records writes; `soh` / `retroarch` say whether each answers."""
     def __init__(self, soh=True, retroarch=False):
