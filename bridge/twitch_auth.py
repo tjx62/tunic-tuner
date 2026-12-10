@@ -78,11 +78,12 @@ def write_private_json(path, obj):
 class TokenStore:
     def __init__(self, path):
         self.path = path
+        self.lock = threading.Lock()   # Windows can't replace or delete the file while a thread is reading it
 
     def load(self):
         """The saved dict, or None if there is none or it is unreadable."""
         try:
-            with open(self.path, encoding='utf-8') as f:
+            with self.lock, open(self.path, encoding='utf-8') as f:
                 data = json.load(f)
         except (OSError, ValueError):
             return None
@@ -91,13 +92,15 @@ class TokenStore:
         return data if ok else None
 
     def save(self, data):
-        write_private_json(self.path, data)
+        with self.lock:
+            write_private_json(self.path, data)
 
     def delete(self):
-        try:
-            os.remove(self.path)
-        except FileNotFoundError:
-            pass
+        with self.lock:
+            try:
+                os.remove(self.path)
+            except FileNotFoundError:
+                pass
 
 
 class TwitchAuth:

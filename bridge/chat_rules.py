@@ -6,6 +6,9 @@
 
 Cooldowns and the per-minute limit run on `clock`; Message.timestamp is only recorded in the log.
 Only accepted commands start a cooldown. The README lists the commands and rules.
+
+A channel point redemption goes through the same handle(), with the viewer's text as the command's arguments,
+so it shares the rules, cooldowns and per-minute limit with chat.
 """
 import dataclasses, math, threading, time
 from collections import deque
@@ -55,10 +58,13 @@ class Config:
     reply_kinds: list = dataclasses.field(default_factory=lambda: list(REFUSALS))   # which refusals get a reply
     reply_user_cooldown: float = 30  # seconds between success replies to one viewer; 0 = only the send limit
     reply_refusal_cooldown: float = 10   # the same for refusal replies, counted apart; 0 = only the send limit
+    redemptions_enabled: bool = False    # channel point rewards change colors too
+    redemption_rewards: list = dataclasses.field(default_factory=list)   # reward titles or ids; empty = none count
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
-        for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success'):
+        for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success',
+                    'redemptions_enabled'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
         for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown',
                     'reply_refusal_cooldown'):
@@ -81,6 +87,11 @@ class Config:
                'reply_kinds', 'a list of ' + ', '.join(REFUSALS))
         self.reply_kinds = [k for k in REFUSALS if k in self.reply_kinds]
 
+        _check(isinstance(self.redemption_rewards, (list, tuple))
+               and all(isinstance(r, str) and r.strip() for r in self.redemption_rewards),
+               'redemption_rewards', 'a list of reward titles or ids')
+        self.redemption_rewards = [r.strip() for r in self.redemption_rewards]
+
         _check(isinstance(self.names, dict), 'names', 'an object of name: color')
         names = {}
         for name, color in self.names.items():
@@ -97,6 +108,11 @@ class Config:
             self.blocked_colors = [normalize_hex(c, self.color_names()) for c in self.blocked_colors]
         except ColorError as e:
             raise ConfigError('blocked_colors: %s' % e)
+
+    def counts_reward(self, title, reward_id):
+        """Is this channel point reward listed, by title or id? Case is ignored."""
+        wanted = {r.casefold() for r in self.redemption_rewards}
+        return any(isinstance(v, str) and v.strip().casefold() in wanted for v in (title, reward_id))
 
     def color_names(self):
         """Built-in names plus this config's (which win)."""
@@ -176,11 +192,16 @@ class ChatRules:
         with self.lock:
             return [dict(e, colors=dict(e['colors'])) for e in self._log]
 
-    def handle(self, message, unavailable=None):
+    def handle(self, message, unavailable=None, reward=None):
         """`unavailable()`, asked only for a command while chat is on, returns why it can't be applied now (or None).
-        Such a command is ignored and starts no cooldown."""
+        Such a command is ignored and starts no cooldown.
+        `reward`: the title of the channel point reward redeemed. message.text is then what the viewer typed
+        into it: only the arguments, without the prefix."""
         with self.lock:
-            args = self._args(message.text)
+            text = message.text
+            if reward is not None:
+                text = ('%s %s' % (self.config.prefix, text)).strip()
+            args = self._args(text)
             if args is None:
                 return Action('ignored', reason='not a command')
             if not self.config.enabled:
@@ -194,8 +215,11 @@ class ChatRules:
                     action = Action('rejected', reason=str(e), code=e.code, detail=e.detail)
             entry = {'time': message.timestamp, 'user': message.user,
                      'display_name': message.display_name or message.user,
-                     'text': message.text[:TEXT_LIMIT], 'result': action.kind,
-                     'colors': dict(action.colors), 'reason': action.reason}
+                     'text': text[:TEXT_LIMIT], 'result': action.kind,
+                     'colors': dict(action.colors), 'reason': action.reason,
+                     'source': 'chat' if reward is None else 'redemption'}
+            if reward is not None:
+                entry['reward'] = reward[:TEXT_LIMIT]
             self._log.append(entry)
             return dataclasses.replace(action, entry=entry)
 
