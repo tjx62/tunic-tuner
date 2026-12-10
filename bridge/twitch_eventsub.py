@@ -43,7 +43,9 @@ CONTINUATION, TEXT, BINARY, CLOSE, PING, PONG = 0, 1, 2, 8, 9, 10
 def tls_connector(host, port):
     raw = socket.create_connection((host, port), timeout=15)
     try:
-        return ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+        context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2   # older Pythons still allow 1.0 and 1.1
+        return context.wrap_socket(raw, server_hostname=host)
     except OSError:
         raw.close()
         raise
