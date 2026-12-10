@@ -1,11 +1,25 @@
 """Version detection and writing, against a fake RetroArch UDP socket holding word-swapped N64 memory."""
 import json, socket, threading, time, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
 from bridge import Core, NotSupported, RetroArch, make_handler, n64_versions as v
 
 # written out on purpose, so a typo in the table fails here
-EXPECTED = {'ntsc-1.0': 0x800F7AD8, 'ntsc-1.1': 0x800F7C98, 'ntsc-1.2': 0x800F8128, 'gc-eu-mq': 0x800F4938}
+EXPECTED = {
+    'ntsc-1.0': 0x800F7AD8,
+    'ntsc-1.1': 0x800F7C98,
+    'ntsc-1.2': 0x800F8128,
+    'pal-1.0': 0x800F5A38,
+    'pal-1.1': 0x800F5A78,
+    'gc-jp': 0x800F6FF8,
+    'gc-jp-mq': 0x800F6FD8,
+    'gc-us': 0x800F6FD8,
+    'gc-us-mq': 0x800F6FB8,
+    'gc-eu': 0x800F4958,
+    'gc-eu-mq': 0x800F4938,
+    'gc-jp-ce': 0x800F6FD8,
+}
 RED = {'kokiri': '112233', 'goron': '445566', 'zora': '778899'}
 
 
@@ -97,12 +111,11 @@ class VersionTests(Base):
                 self.assert_written(base)
 
     def test_known_builds_without_an_address_are_refused_by_name(self):
-        for b in v.BUILDS:
-            if not b.tunics:
-                with self.subTest(b.id):
-                    self.fake.load(b)
-                    self.assert_refused('unsupported')
-                    self.assertIn(b.name, self.ra.game_status().message)
+        build = v.BY_ID['pal-1.0']._replace(tunics=None)
+        with patch.object(v, 'BUILDS', (build,)):
+            self.fake.load(build)
+            self.assert_refused('unsupported')
+            self.assertIn(build.name, self.ra.game_status().message)
 
     def test_unknown_game(self):
         self.fake.load()
@@ -180,9 +193,9 @@ class HttpTests(Base):
         self.assertEqual(self.req('/colors?target=retroarch', {'kokiri': '#112233'})[0], 200)
 
     def test_unsupported(self):
-        self.fake.load(v.BY_ID['pal-1.0'])
+        self.fake.load(v.BY_ID['ntsc-1.0'], modified=True)
         game = self.req('/status')[1]['retroarch_game']
-        self.assertEqual((game['state'], game['version']), ('unsupported', 'pal-1.0'))
+        self.assertEqual((game['state'], game['version']), ('unsupported', 'ntsc-1.0'))
         code, body = self.req('/colors?target=retroarch', {'kokiri': '#112233'})
         self.assertEqual(code, 501)
         self.assertIn('unsupported game version', body['error'])

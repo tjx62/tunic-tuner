@@ -2,8 +2,8 @@
 """Tunic Tuner live bridge: browser (HTTP, localhost) -> RetroArch network commands (UDP 55355).
 
 Writes the three tunic colors of Ocarina of Time into the running game
-(RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY, after reading which build runs: NTSC 1.0, 1.1, 1.2 or
-GameCube Master Quest (Europe); anything else is left alone (bridge/n64_versions.py). Python 3 standard library only.
+(RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY, after detecting a supported NTSC, PAL or GameCube
+build from bridge/n64_versions.py. Python 3 standard library only.
 
   python tools/live_bridge.py                      # listens on 127.0.0.1:8814, RetroArch on 127.0.0.1:55355
   python tools/live_bridge.py --retroarch 172.20.0.1:55355 --port 8814

@@ -60,17 +60,29 @@ BUILDS = (
     #  - LuigiBlood/zelda_dawn_dusk doc/addresses.txt at 0f76ab461d18, "_ddhook_setup_tunic_colors"
     #  - wiki.cloudmodding.com/oot/Code_(File): "Tunic Colors" ROM 0xB6DA48; code file ROM 0xA87000, RAM 0x800116E0
     _build('ntsc-1.2', 'NTSC 1.2', '98-11-12 18:17:03', 0x7960, 0x800F8128),
-    _build('pal-1.0', 'PAL 1.0', '98-11-10 14:34:22', 0x7950),    # no source for the address
-    _build('pal-1.1', 'PAL 1.1', '98-11-18 17:36:49', 0x7950),    # no source for the address
-    _gc('gc-jp', 'GameCube (Japan)', '02-10-29 23:49:53'),                    # no source for the address
-    _gc('gc-jp-mq', 'GameCube Master Quest (Japan)', '02-10-30 00:15:15'),    # no source for the address
-    _gc('gc-us', 'GameCube (USA)', '02-12-19 13:28:09'),                      # no source for the address
-    _gc('gc-us-mq', 'GameCube Master Quest (USA)', '02-12-19 14:05:42'),      # no source for the address
-    _gc('gc-eu', 'GameCube (Europe)', '03-02-21 20:12:23'),                   # no source for the address
+    # zeldaret/oot at 9c488d1fc73b1706eeabaf6cda76798161ca1ede, CI run 48378015808.
+    # Map downloads: https://nightly.link/zeldaret/oot/actions/runs/48378015808
+    # The same sTunicColors lookup gives 0x800F7AD8, 0x800F7C98, 0x800F8128 and 0x800F4938
+    # for NTSC 1.0, NTSC 1.1, NTSC 1.2 and GameCube Europe Master Quest, respectively.
+    # oot-pal-1.0.map:21877, sTunicColors
+    _build('pal-1.0', 'PAL 1.0', '98-11-10 14:34:22', 0x7950, 0x800F5A38),
+    # oot-pal-1.1.map:21877, sTunicColors
+    _build('pal-1.1', 'PAL 1.1', '98-11-18 17:36:49', 0x7950, 0x800F5A78),
+    # oot-gc-jp.map:23443, sTunicColors
+    _gc('gc-jp', 'GameCube (Japan)', '02-10-29 23:49:53', 0x800F6FF8),
+    # oot-gc-jp-mq.map:23443, sTunicColors
+    _gc('gc-jp-mq', 'GameCube Master Quest (Japan)', '02-10-30 00:15:15', 0x800F6FD8),
+    # oot-gc-us.map:23444, sTunicColors
+    _gc('gc-us', 'GameCube (USA)', '02-12-19 13:28:09', 0x800F6FD8),
+    # oot-gc-us-mq.map:23444, sTunicColors
+    _gc('gc-us-mq', 'GameCube Master Quest (USA)', '02-12-19 14:05:42', 0x800F6FB8),
+    # oot-gc-eu.map:21876, sTunicColors
+    _gc('gc-eu', 'GameCube (Europe)', '03-02-21 20:12:23', 0x800F4958),
     # 0x800F4938: zeldaret/oot at d59ca6cea2c0, tools/disasm/gc-eu-mq/variables.txt,
     # `sTunicColors = 0x800F4938; // size:0x9` (the file was removed in 681f276f8)
     _gc('gc-eu-mq', 'GameCube Master Quest (Europe)', '03-02-21 20:37:19', 0x800F4938),
-    _gc('gc-jp-ce', "GameCube Collector's Edition (Japan)", '03-10-08 21:53:00'),  # no source for the address
+    # oot-gc-jp-ce.map:23444, sTunicColors
+    _gc('gc-jp-ce', "GameCube Collector's Edition (Japan)", '03-10-08 21:53:00', 0x800F6FD8),
 )
 BY_ID = {b.id: b for b in BUILDS}
 SUPPORTED = ', '.join(b.name for b in BUILDS if b.tunics)

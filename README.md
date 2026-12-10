@@ -20,7 +20,7 @@ Security: see [SECURITY.md](SECURITY.md) for how to report a vulnerability and t
 - R8G8B8 → R5G5B5 quantization chips: shows the donated hex and the true in-game color OoT can display (16-bit palettes snap 8-bit codes)
 
 ## Live update in RetroArch (optional)
-Drag the picker and watch the tunic change in the running game: RetroArch + Mupen64Plus-Next, Ocarina of Time **NTSC 1.0, 1.1, 1.2** or **GameCube Master Quest (Europe)** ([which were tested](#supported-n64-builds)). A small bridge (`tools/live_bridge.py`, Python 3 standard library, nothing to install) forwards the colors from the browser to RetroArch's network commands.
+Drag the picker and watch the tunic change in the running game: RetroArch + Mupen64Plus-Next, Ocarina of Time **NTSC, PAL and GameCube builds** ([supported builds and live testing](#supported-n64-builds)). A small bridge (`tools/live_bridge.py`, Python 3 standard library, nothing to install) forwards the colors from the browser to RetroArch's network commands.
 1. In RetroArch: **Settings → Network → Network Commands: ON** (UDP port 55355), then start the game.
 2. On the machine that runs your browser and RetroArch, start the bridge from the repo folder: `python tools/live_bridge.py` (listens on `127.0.0.1:8814`; options `--port`, `--retroarch HOST:PORT`).
 3. In the app, tick **Live: connect to RetroArch** (below the model view). The status names the game it found (*RetroArch connected: OoT NTSC 1.2*), or says *unsupported game version*, *Bridge not found* or *RetroArch not found*. Same and per-tunic modes are both followed; writes are throttled while you drag.
@@ -37,9 +37,16 @@ Drag the picker and watch the tunic change in the running game: RetroArch + Mupe
 | NTSC 1.0 | `0x800F7AD8` | From published sources only, never run |
 | NTSC 1.1 | `0x800F7C98` | From published sources only, never run |
 | GameCube Master Quest (Europe) | `0x800F4938` | From published sources only, never run |
+| PAL 1.0 | `0x800F5A38` | From sourced table, not tested live |
+| PAL 1.1 | `0x800F5A78` | From sourced table, not tested live |
+| GameCube (Japan) | `0x800F6FF8` | From sourced table, not tested live |
+| GameCube Master Quest (Japan) | `0x800F6FD8` | From sourced table, not tested live |
+| GameCube (USA) | `0x800F6FD8` | From sourced table, not tested live |
+| GameCube Master Quest (USA) | `0x800F6FB8` | From sourced table, not tested live |
+| GameCube (Europe) | `0x800F4958` | From sourced table, not tested live |
+| GameCube Collector's Edition (Japan) | `0x800F6FD8` | From sourced table, not tested live |
 
 The sources for each address are in [`bridge/n64_versions.py`](bridge/n64_versions.py). Everything else writes nothing and says *unsupported game version*:
-- **PAL 1.0 and 1.1, and the other GameCube builds:** recognised, but no published source gives their address.
 - **OoT Randomizer:** it is built on NTSC 1.0 but does not use 1.0's tunic colors. It points the game at its own table, which moves between Randomizer releases, so writing to the 1.0 address would change nothing you see. The bridge spots the changed code and refuses it. Set tunic colors in the Randomizer's cosmetic settings instead. (Found by reading its source; no randomized ROM has been run.)
 - **Other ROM hacks that change the build date, and other games.**
 
