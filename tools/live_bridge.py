@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tunic Tuner live bridge: browser (HTTP, localhost) -> RetroArch network commands (UDP 55355).
 
-Writes the three tunic colors of Ocarina of Time NTSC-U 1.2 into the running game
-(RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY. Python 3 standard library only.
+Writes the three tunic colors of Ocarina of Time into the running game
+(RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY, after reading which build runs: NTSC 1.0, 1.1, 1.2 or
+GameCube Master Quest (Europe); anything else is left alone (bridge/n64_versions.py). Python 3 standard library only.
 
   python tools/live_bridge.py                      # listens on 127.0.0.1:8814, RetroArch on 127.0.0.1:55355
   python tools/live_bridge.py --retroarch 172.20.0.1:55355 --port 8814
@@ -17,9 +18,11 @@ USA (Rev 1), and paints it again after each area change (bridge/oot3d.py). With 
 (mods/oot3d/) it only tells the mod the colors.
 
 HTTP API (CORS only for pages served from localhost / 127.0.0.1):
-  GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "info": "GET_STATUS PLAYING ..."}
+  GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "info": "GET_STATUS PLAYING ...",
+                    "retroarch_game": {"state": "ready"|"unsupported"|"waiting"|"no_answer", "version": "ntsc-1.2", "message": ...}}
   POST /colors   -> body {"kokiri":"#rrggbb","goron":"#rrggbb","zora":"#rrggbb"}  (any subset)
-                    ?target=retroarch (default), ?target=soh or ?target=azahar (501: not OoT3D Europe or USA)
+                    ?target=retroarch (default), ?target=soh or ?target=azahar
+                    (501: retroarch, unsupported game version; azahar, not OoT3D Europe or USA)
   POST /restore?target=soh|azahar -> the game's own tunic colors again
   GET  /state    -> {"target": "retroarch"|"soh"|"azahar"|null, "colors": {"kokiri": "#rrggbb", ...}}  (last colors applied)
 
