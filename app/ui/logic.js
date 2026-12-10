@@ -36,7 +36,7 @@
       var game = status.azahar && status.azahar_game;
       if (game && game.state === 'unsupported') return view('bad', 'Game not supported', game.message);
       if (game && game.state === 'waiting') return view('wait', 'Waiting for Link', 'Load a save in Ocarina of Time 3D.');
-      if (status.azahar) return view('ok', 'Azahar connected', 'Ocarina of Time 3D, Europe version only. After an area change the color comes back within a moment.');
+      if (status.azahar) return view('ok', 'Azahar connected', 'Ocarina of Time 3D, Europe or USA (Rev 1). After an area change the color comes back within a moment.');
       return view('wait', 'Azahar not found', 'In Azahar: Emulation > Configure > Debug > Enable RPC server, then start the game.');
     }
     if (status.retroarch) return view('ok', 'RetroArch connected', status.info || '');

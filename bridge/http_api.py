@@ -1,7 +1,7 @@
 """The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
 
   GET  /status, GET /state, POST /colors?target=retroarch|soh|azahar, POST /restore?target=soh|azahar
-  (target=azahar answers 501 when Azahar runs a game other than Ocarina of Time 3D, Europe)
+  (target=azahar answers 501 when Azahar runs a game other than Ocarina of Time 3D, Europe or USA)
   With a TwitchService:
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
 """

@@ -215,6 +215,12 @@ class AzaharTests(unittest.TestCase):
         self.fake.answer = False
         self.assertIsNone(self.azahar.title_ids())
 
+    def test_colors_and_restore_for_the_usa_game(self):
+        self.fake.title = 0x0004000000033500
+        self.assertEqual(self.req('/colors?target=azahar', {'kokiri': '#123456'})[0], 200)
+        self.assertIn('USA (Rev 1)', self.req('/status')[1]['azahar_game']['message'])
+        self.assertEqual(self.req('/restore?target=azahar', {})[0], 200)
+
     def test_colors_and_restore_for_the_europe_game(self):
         self.assertEqual(self.req('/colors?target=azahar', {'kokiri': '#123456'})[0], 200)
         self.assertEqual(self.req('/state')[1], {'target': 'azahar', 'colors': {'kokiri': '#123456'}})
@@ -225,7 +231,7 @@ class AzaharTests(unittest.TestCase):
         self.assertEqual(self.ra.got.count('GET_STATUS'), len(self.ra.got))          # nothing went to RetroArch
 
     def test_another_game_is_not_supported(self):
-        self.fake.title = 0x0004000000033500          # the USA build
+        self.fake.title = 0x0004000000033400          # the Japanese build
         for path in ('/colors?target=azahar', '/restore?target=azahar'):
             code, body = self.req(path, {'kokiri': '#123456'})
             self.assertEqual(code, 501)

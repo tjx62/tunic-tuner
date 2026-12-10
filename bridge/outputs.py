@@ -230,7 +230,7 @@ class Azahar:
         return self.tunics.status(self)
 
     def write_colors(self, colors):
-        """colors: {tunic: 'rrggbb'}. Raises NotSupported for a game other than OoT3D (Europe)."""
+        """colors: {tunic: 'rrggbb'}. Raises NotSupported for a game other than OoT3D (Europe or USA)."""
         self.tunics.write(self, colors)
 
     def restore(self):
