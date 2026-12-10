@@ -158,7 +158,7 @@
   @media (max-width:520px){.applyrow .verlabel,.applyrow .verseg{flex-basis:100%}}
   .xhelp a{color:var(--gold)}
   [hidden]{display:none!important}
-  .agrp[data-game=soh] [data-g]:not([data-g=soh]),.agrp[data-game=ra] [data-g]:not([data-g=ra]),.agrp[data-game=azahar] [data-g]:not([data-g=azahar]){display:none}
+  .agrp[data-game=soh] [data-g]:not([data-g~=soh]),.agrp[data-game=ra] [data-g]:not([data-g~=ra]),.agrp[data-game=pj64] [data-g]:not([data-g~=pj64]),.agrp[data-game=azahar] [data-g]:not([data-g~=azahar]){display:none}
   .tmode{border:0;margin:0 0 12px;padding:0;display:grid;gap:6px}
   .tmode legend{padding:0;margin-bottom:6px;font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
   .tmode label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:28px}
@@ -292,26 +292,28 @@
       <div class="verseg" role="group" aria-labelledby="gamelabel" id="gameseg">
         <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
         <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
+        <button type="button" class="modebtn" data-game="pj64" aria-pressed="false" title="Project64 4.x, Ocarina of Time NTSC-U 1.2">Project64</button>
         <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
         <button type="button" class="modebtn" data-game="azahar" aria-pressed="false" title="Azahar 3DS emulator, Ocarina of Time 3D (Europe or USA Rev 1)">Azahar (3DS)</button>
         <button type="button" class="modebtn" data-game="rando3ds" aria-pressed="false">OoT3D Randomizer</button>
       </div></div>
     <div class="applyrow" id="methodrow"><span class="verlabel" id="methodlabel">Method</span>
       <div class="verseg" role="group" aria-labelledby="methodlabel" id="methodseg"></div></div>
-    <select id="liveTarget" aria-label="Live target" hidden><option value="retroarch">RetroArch + Mupen64Plus-Next</option><option value="soh">Ship of Harkinian</option><option value="azahar">Azahar (3DS)</option></select>
+    <select id="liveTarget" aria-label="Live target" hidden><option value="retroarch">RetroArch + Mupen64Plus-Next</option><option value="soh">Ship of Harkinian</option><option value="pj64">Project64</option><option value="azahar">Azahar (3DS)</option></select>
 
     <div class="agrp" data-methods="live" data-game="soh" hidden>
     <label class="syncrow"><input type="checkbox" id="liveOn"> <b>Live: connect to the game</b> <span id="liveStatus" role="status">Off</span></label>
     <p class="xsub" id="liveGet" hidden><a href="https://github.com/tjx62/tunic-picker/releases/latest" target="_blank" rel="noopener noreferrer">Download the Tunic Bridge app</a></p>
-    <p class="xsub" id="liveSub"><span data-g="soh">The tunics in Ship of Harkinian follow the picker.</span><span data-g="ra">The tunics in RetroArch follow the picker.</span><span data-g="azahar">The tunics in Azahar follow the picker.</span> Needs the small bridge program running on this computer.</p>
+    <p class="xsub" id="liveSub"><span data-g="soh">The tunics in Ship of Harkinian follow the picker.</span><span data-g="ra">The tunics in RetroArch follow the picker.</span><span data-g="pj64">The tunics in Project64 follow the picker.</span><span data-g="azahar">The tunics in Azahar follow the picker.</span> Needs the small bridge program running on this computer.</p>
     <div data-g="azahar">
       <p class="xsub">Turn on Azahar's RPC server (<b>Emulation &rarr; Configure &rarr; Debug</b>). Works with the <b>Europe</b> and <b>USA (Rev 1)</b> versions of Ocarina of Time 3D. After an area load the color comes back by itself.</p>
-      <div class="btnrow"><button type="button" class="act" id="liveRestore">Restore the game's colors</button></div>
     </div>
+    <div class="btnrow" data-g="azahar pj64"><button type="button" class="act" id="liveRestore">Restore the game's colors</button></div>
     <details class="xhelp">
       <summary>How to set it up</summary>
       <ol>
         <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
+        <li data-g="pj64">Start Ocarina of Time (<b>U V1.2</b>) in <b>Project64 4.x</b>, open <b>Debugger &rarr; Scripts</b> and run <code>tunic-bridge.js</code>. Unticking Live puts the vanilla colors back.</li>
         <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). Unticking Live puts the vanilla colors back.</li>
         <li data-g="azahar">In Azahar, with no game running, turn on <b>Emulation &rarr; Configure &rarr; Debug &rarr; Enable RPC server</b>, then start Ocarina of Time 3D (<b>Europe</b> or <b>USA Rev 1</b>) and load a save. Unticking Live puts the game's own colors back. The RPC server has no password and is open to your whole network, so only use it on a network you trust.</li>
         <li>Start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
@@ -827,9 +829,10 @@
 <script>
 (function(){
   'use strict';
-  /* Live update: picker -> bridge (tools/live_bridge.py, HTTP) -> RetroArch network commands, SoH's Sail remote or Azahar's RPC server. */
+  /* Live update: picker -> bridge (tools/live_bridge.py, HTTP) -> RetroArch network commands, SoH's Sail remote, a Project64 script or Azahar's RPC server. */
   var X=window.TunicExport, on=document.getElementById('liveOn'), st=document.getElementById('liveStatus'), urlEl=document.getElementById('liveUrl'), tgt=document.getElementById('liveTarget');
-  try{ var u=localStorage.getItem('tunicBridge'); if(u) urlEl.value=u; var t0=localStorage.getItem('tunicLiveTarget'); if(t0==='soh'||t0==='retroarch'||t0==='azahar') tgt.value=t0; }catch(e){}
+  try{ var u=localStorage.getItem('tunicBridge'); if(u) urlEl.value=u; var t0=localStorage.getItem('tunicLiveTarget'); if(t0==='soh'||t0==='retroarch'||t0==='pj64'||t0==='azahar') tgt.value=t0; }catch(e){}
+  var current=tgt.value;   /* the game Live is connected to, for restoring it after a change */
   var timer=null, pollT=null, inflight=false, pending=false, last=null, THROTTLE=60;
   var refused=null;   /* why the bridge last answered 501 (the game can't take colors), until a send works */
   /* following: `seen` is the bridge's last known colors; `seq` moves with every change of ours, so that a
@@ -865,6 +868,7 @@
     fetch(base()+'/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
       if(!on.checked) return;
       if(tgt.value==='azahar') azaharStatus(j);
+      else if(tgt.value==='pj64') pj64Status(j);
       else if(tgt.value==='soh'){
         if(j.sail===false){ last=null; say('Bridge has no Sail port (43384 busy?)','bad'); }
         else if(j.soh){ say('Connected to Ship of Harkinian','ok'); if(last!==body()) send(); }
@@ -890,7 +894,18 @@
     else if(j.azahar===undefined) say('This bridge has no Azahar support (update it)','bad');
     else say('Azahar: game not found (RPC server on? game running?)','bad');
   }
-  /* SoH and Azahar can put the game's own colors back; RetroArch can't */
+  /* /status: pj64 = the script running in Project64 is connected to the bridge */
+  function pj64Status(j){
+    if(j.pj64){
+      if(refused) say(refused,'bad'); else say('Connected to Project64','ok');
+      if(last!==body()) send();
+      return;
+    }
+    last=null; refused=null;
+    if(j.pj64===undefined) say('This bridge has no Project64 support (update it)','bad');
+    else say('Project64 not found (in 4.x: Debugger > Scripts, run tunic-bridge.js)','bad');
+  }
+  /* SoH, Project64 and Azahar can put the game's own colors back; RetroArch can't */
   function restore(target){
     if(target==='retroarch') return Promise.resolve(null);
     seq++;
@@ -906,7 +921,7 @@
   document.getElementById('liveRestore').addEventListener('click',function(){
     on.checked=false; stop(); say('Restoring…');
     var mine=run;
-    restore('azahar').then(function(err){
+    restore(tgt.value).then(function(err){
       if(mine===run&&!on.checked) say(err||"Off. The game's own colors are back",err?'bad':'');
     });
   });
@@ -933,8 +948,9 @@
   });
   tgt.addEventListener('change',function(){
     try{localStorage.setItem('tunicLiveTarget',tgt.value);}catch(e){}
-    /* a change of game while Live is on is SoH <-> RetroArch (a change of version turns Live off first) */
-    if(on.checked){ stop(); restore('soh'); say('Connecting…'); poll(); startFollow(); }
+    var before=current; current=tgt.value;
+    /* a change of game while Live is on is between the N64 games (a change of version turns Live off first) */
+    if(on.checked){ stop(); restore(before); say('Connecting…'); poll(); startFollow(); }
   });
   urlEl.addEventListener('change',function(){ try{localStorage.setItem('tunicBridge',urlEl.value);}catch(e){} if(on.checked){ clearTimeout(pollT); last=null; poll(); startFollow(); } });
   window.tunicColors.addEventListener('change',onChange);
@@ -945,16 +961,16 @@
   'use strict';
   /* Apply to your game: pick a game, then a method; only that game+method's controls show.
      Only the games of the picked version are offered; a version with none shows just the note. */
-  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']],azahar:[['live','Live bridge']],rando3ds:[['hex3ds','Hex codes']]};
-  var GAMES={n64:['soh','ra','rando'],'3ds':['azahar','rando3ds'],remake:[]};
+  var METHODS={soh:[['live','Live bridge'],['json','Copy JSON'],['cmd','Console commands']],ra:[['live','Live bridge'],['cheat','Cheat codes']],pj64:[['live','Live bridge'],['cheat','Cheat codes']],rando:[['rando','Cosmetics JSON']],azahar:[['live','Live bridge']],rando3ds:[['hex3ds','Hex codes']]};
+  var GAMES={n64:['soh','ra','pj64','rando'],'3ds':['azahar','rando3ds'],remake:[]};
   var gameSeg=document.getElementById('gameseg'), methSeg=document.getElementById('methodseg'), methRow=document.getElementById('methodrow'), tgt=document.getElementById('liveTarget'), liveOn=document.getElementById('liveOn');
   var saved={};
   try{ saved=JSON.parse(localStorage.getItem('tunicApply')||'{}')||{}; }catch(e){}
   /* game/method are the person's own picks: what is shown falls back when the version doesn't offer them,
      and they are only saved on a click, so a look at another version doesn't lose them */
   var game=saved.game, method=saved.method;
-  var TARGETS={soh:'soh',ra:'retroarch',azahar:'azahar'};   /* game -> live target */
-  var GAME_OF={soh:'soh',retroarch:'ra',azahar:'azahar'};
+  var TARGETS={soh:'soh',ra:'retroarch',pj64:'pj64',azahar:'azahar'};   /* game -> live target */
+  var GAME_OF={soh:'soh',retroarch:'ra',pj64:'pj64',azahar:'azahar'};
   function has(g,m){ return METHODS[g].some(function(x){return x[0]===m;}); }
   function render(){
     var games=GAMES[window.__version];
@@ -962,7 +978,7 @@
     document.getElementById('gamerow').hidden=!games.length;
     var g=games.indexOf(game)>=0?game:games[0];
     var m=g&&(has(g,method)?method:METHODS[g][0][0]);
-    /* Live off first, while the target still names the game it was connected to (restores SoH / Azahar) */
+    /* Live off first, while the target still names the game it was connected to (restores SoH / Project64 / Azahar) */
     if(liveOn.checked && games.indexOf(GAME_OF[tgt.value])<0){ liveOn.checked=false; liveOn.dispatchEvent(new Event('change')); }
     [].forEach.call(gameSeg.children,function(b){ var on=b.dataset.game===g; b.hidden=games.indexOf(b.dataset.game)<0; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
     methSeg.textContent='';
