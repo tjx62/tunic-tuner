@@ -57,7 +57,7 @@ The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Az
 
 ## Twitch chat
 
-Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions and bits (`channel:read:redemptions`, `bits:read`): viewers can [spend channel points](#channel-point-rewards) or [cheer bits](#bits-cheers) for a color. An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules, the channel points and bits settings, and the recent requests (each marked chat, channel points or bits). The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions and bits (`channel:read:redemptions`, `bits:read`): viewers can [spend channel points](#channel-point-rewards) or [cheer bits](#bits-cheers) for a color. An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules, the channel points, bits and [tips](#streamelements-tips) settings, and the recent requests (each marked chat, channel points, bits or tip). The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
 1. Start the bridge: `python tools/live_bridge.py`
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
@@ -68,15 +68,15 @@ Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`
 
 **Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch, else Azahar with Ocarina of Time 3D. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors; on SoH and Azahar it restores the game's own.
 
-**Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in, with your account's name, numeric id and granted scopes (readable only by you where the system supports file modes; keep it private) and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
+**Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in, with your account's name, numeric id and granted scopes (readable only by you where the system supports file modes; keep it private) `streamelements_token.json` holds your [StreamElements token](#streamelements-tips), if you saved one (same protection; `python tools/live_bridge.py --streamelements-logout` deletes it), and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
 
 | HTTP route | What it does |
 | --- | --- |
-| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits), `can_reply`, `reply_notice`, `last_send_error`, `redemptions_enabled`, `bits_enabled`, `missing_scopes` (which of the channel points and bits permissions the sign-in lacks: sign in again to get them; `null` when signed out), `eventsub` (the channel points and bits connection: `running`, `connected`, `last_error`, `subscriptions`, `notice`) |
+| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits), `can_reply`, `reply_notice`, `last_send_error`, `redemptions_enabled`, `bits_enabled`, `missing_scopes` (which of the channel points and bits permissions the sign-in lacks: sign in again to get them; `null` when signed out), `eventsub` (the channel points and bits connection: `running`, `connected`, `last_error`, `subscriptions`, `notice`), `tips_enabled`, `tips` (the StreamElements connection: `has_token`, `running`, `connected`, `last_error`) |
 | `POST /twitch/login` | Starts a sign-in: `user_code`, `verification_uri`, `expires_in` |
-| `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat, channel point rewards and bits cheers |
+| `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat, channel point rewards, bits cheers and tips |
 | `GET /chat/config`, `PUT /chat/config` | Read or replace the settings below (left-out settings go back to their defaults) |
-| `GET /chat/recent` | The latest commands and what happened to each; `source` is `chat`, `redemption` (then `reward` is its title) or `bits` (then `bits` is the amount) |
+| `GET /chat/recent` | The latest commands and what happened to each; `source` is `chat`, `redemption` (then `reward` is its title), `bits` (then `bits` is the amount) or `tip` (then `amount` and `currency`) |
 
 Turn chat control off and keep the other settings by sending the whole object from `GET /chat/config` back with `"enabled": false`, or use `/twitch/disconnect`.
 
@@ -116,6 +116,8 @@ Settings (`Config`, saved as JSON; any subset may be given):
 | `redemption_rewards` | `[]` | Titles (any case) or ids of the rewards that count; empty = none |
 | `bits_enabled` | `false` | [Bits cheers](#bits-cheers) change colors too |
 | `bits_min` | `100` | Bits a cheer needs to count (1 or more) |
+| `tips_enabled` | `false` | [StreamElements tips](#streamelements-tips) change colors too |
+| `tips_min` | `5` | Amount a tip needs to count (above 0), in the tip's own currency |
 
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
 
@@ -126,7 +128,7 @@ The bridge answers as the signed-in account, threaded under the viewer's message
 Viewers spend channel points on a color. Twitch only has channel points for Affiliates and Partners.
 
 1. In the Twitch dashboard (**Viewer Rewards > Channel Points > Manage Rewards**), add a custom reward, for example **Change tunic color**, and turn on **Require Viewer to Enter Text**. Say in its description what to type: `red`, `#3b9b24` or `zora blue`.
-2. In the picker, open **Channel points and bits**, tick **Rewards change colors** and type the reward's title. Or with `curl`: `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
+2. In the picker, open **Channel points, bits and tips**, tick **Rewards change colors** and type the reward's title. Or with `curl`: `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
    ```json
    "redemptions_enabled": true, "redemption_rewards": ["Change tunic color"]
    ```
@@ -144,7 +146,7 @@ What the viewer types is read like what follows `!tunic` in chat (`red`, `zora b
 ### Bits cheers
 Viewers cheer bits with a color in the message, for example `Cheer100 red` or `Cheer500 zora blue`. Twitch only has bits for Affiliates and Partners.
 
-1. In the picker, open **Channel points and bits**, tick **Cheers change colors** and set **Minimum bits per cheer**. Or with `curl`: `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
+1. In the picker, open **Channel points, bits and tips**, tick **Cheers change colors** and set **Minimum bits per cheer**. Or with `curl`: `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
    ```json
    "bits_enabled": true, "bits_min": 100
    ```
@@ -162,6 +164,21 @@ Cheermotes (`Cheer100`, `BibleThump50`, any other word of letters followed by di
 - Cheers are always those on your own channel. With `--twitch-channel` set to someone else's, they are not answered in chat.
 - Cheers made while the bridge isn't connected are not applied later.
 
+### StreamElements tips
+Viewers tip through your StreamElements tip page and write a color as the message: `red`, `#3b9b24` or `zora blue`. Streamlabs is not supported ([why](docs/stream-tips.md)). Tested against StreamElements' documentation, not yet with a real tip: try one small tip yourself first.
+
+1. In the StreamElements dashboard, click your avatar (top right), select your channel name, choose the channel and copy the **Overlay Token** (or the **JWT** if the overlay token is refused). Treat it like a password and don't show it on stream.
+2. On the bridge's machine run `python tools/live_bridge.py --streamelements-login` and paste it at the hidden prompt. Use the same `--config-dir` as the bridge, if you set one.
+3. Start the bridge, open **Channel points, bits and tips** in the picker, tick **Tips change colors** and set **Minimum tip amount**.
+4. Press **Connect** (or Disconnect, then Connect, if it was already connected). The panel says **Listening for StreamElements tips**.
+
+The whole tip message is read like what follows `!tunic` in chat, with or without typing `!tunic`. The same settings apply:
+- A tip under `tips_min` does nothing. The number is compared as is, whatever the currency.
+- **Cooldowns and `max_per_minute` are shared** with chat, channel points and bits. A tipper's name is whatever they typed, so it never counts as a mod, not even yours.
+- Tips get no reply in chat; look under **Recent requests**. A refused tip is not refunded.
+- Tips held for moderation don't count, even if you approve them later. Tips made while the bridge isn't connected are not applied.
+- Tips are listened to while chat is, so you also need the Twitch sign-in above.
+
 ## Tests
 GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: see [Local development](#5-run-the-tests-as-ci-does). The top of the workflow says where new tests go.
 
@@ -176,7 +193,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. 
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — non-root nginx-unprivileged (pinned alpine) image serving only the runtime files on port 8080; compose maps host 8812 -> 8080 with a healthcheck
 - `mods/oot3d/` — the optional [tunic mod](mods/oot3d/README.md) for Ocarina of Time 3D: C source, build script and the built patches
 - `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail / Azahar UDP)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `twitch_eventsub.py` (channel point and bits events over a WebSocket), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `twitch_eventsub.py` (channel point and bits events over a WebSocket), `stream_tips.py` (StreamElements tips), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers (security headers/CSP are in `docker/security-headers.conf`)
 

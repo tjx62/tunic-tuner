@@ -16,7 +16,7 @@ globalThis.TunicChat = (function () {
   /* GET /twitch/status -> what the panel shows.
      `reach`: 'ok' | 'down' (no bridge) | 'old' (a bridge without the Twitch routes). */
   function statusView(reach, s) {
-    var v = { kind: 'off', text: '', who: '', code: null, buttons: [], reply: null, events: null };
+    var v = { kind: 'off', text: '', who: '', code: null, buttons: [], reply: null, events: null, tips: null };
     if (reach === 'down') { v.text = 'Bridge not found. Start it from the app folder: python tools/live_bridge.py'; v.kind = 'bad'; return v; }
     if (reach === 'old') { v.text = 'This bridge has no Twitch chat. Update the app folder and restart the bridge.'; v.kind = 'bad'; return v; }
     if (!s) { v.text = 'Checking…'; return v; }
@@ -25,6 +25,7 @@ globalThis.TunicChat = (function () {
     }
     v.reply = replyView(s);
     v.events = eventsView(s);
+    v.tips = tipsView(s);
     if (s.pending) {
       v.kind = 'wait'; v.text = 'Waiting for you to approve the sign-in on Twitch…';
       v.code = { code: String(s.pending.user_code), url: safeUrl(s.pending.verification_uri) };
@@ -73,6 +74,17 @@ globalThis.TunicChat = (function () {
     return { text: text + (s.running ? '.' : ' until you press Connect.'), bad: false };
   }
 
+  /* StreamElements tips -> {text, bad}, or null (signed out of Twitch, turned off, or an older bridge) */
+  function tipsView(s) {
+    var t = s.tips;
+    if (!s.signed_in || !t || !s.tips_enabled) return null;
+    if (!t.has_token) return { text: 'Tips need your StreamElements token. Run: python tools/live_bridge.py --streamelements-login', bad: true };
+    if (t.connected) return { text: 'Listening for StreamElements tips.', bad: false };
+    if (t.last_error) return { text: 'Not listening for tips: ' + t.last_error, bad: true };
+    if (t.running) return { text: 'Connecting to StreamElements…', bad: false };
+    return { text: 'Not listening for tips. Press ' + (s.running ? 'Disconnect, then Connect.' : 'Connect.'), bad: false };
+  }
+
   /* only a Twitch https page may become a link */
   function safeUrl(u) {
     return /^https:\/\/(www\.|id\.)?twitch\.tv\//.test(String(u)) ? String(u) : null;
@@ -99,7 +111,9 @@ globalThis.TunicChat = (function () {
       redemptions_enabled: !!c.redemptions_enabled,
       redemption_rewards: (c.redemption_rewards || []).join('\n'),
       bits_enabled: !!c.bits_enabled,
-      bits_min: c.bits_min === undefined ? '' : String(c.bits_min)
+      bits_min: c.bits_min === undefined ? '' : String(c.bits_min),
+      tips_enabled: !!c.tips_enabled,
+      tips_min: c.tips_min === undefined ? '' : String(c.tips_min)
     };
   }
 
@@ -107,8 +121,8 @@ globalThis.TunicChat = (function () {
   /* one saveable setting each: a control, or a group of checkboxes that is one setting */
   var FIELDS = ['enabled', 'prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'tunics', 'mods_only',
                 'block_dark', 'reply_on_errors', 'reply_on_success', 'kinds',
-                'redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min'];
-  var EVENT_FIELDS = ['redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min'];
+                'redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min'];
+  var EVENT_FIELDS = ['redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min'];
 
   /* "one, two\nthree" -> ['one', 'two', 'three'] */
   function rewardList(text) {
@@ -124,6 +138,10 @@ globalThis.TunicChat = (function () {
     if (field === 'bits_min') {
       var bits = Number(String(form.bits_min).trim());
       return isFinite(bits) && bits >= 1 && Math.floor(bits) === bits ? null : 'Must be a whole number, 1 or more.';
+    }
+    if (field === 'tips_min') {
+      var tip = Number(String(form.tips_min).trim());
+      return isFinite(tip) && tip > 0 ? null : 'Must be a number above 0.';
     }
     if (!(field in NUMBERS)) return null;
     var whole = NUMBERS[field];
@@ -147,7 +165,7 @@ globalThis.TunicChat = (function () {
       else if (EVENT_FIELDS.indexOf(f) >= 0) {
         if (!(f in base)) return;   /* an older bridge, as below */
         if (f === 'redemption_rewards') c[f] = rewardList(form[f]);
-        else if (f === 'bits_min') c[f] = Number(String(form[f]).trim());
+        else if (f === 'bits_min' || f === 'tips_min') c[f] = Number(String(form[f]).trim());
         else c[f] = !!form[f];
       }
       else if (!base.reply_kinds) return;   /* an older bridge would refuse settings it doesn't know */
@@ -246,6 +264,7 @@ globalThis.TunicChat = (function () {
   function sourceLabel(e) {
     if (e.source === 'redemption') return 'Channel points' + (e.reward ? ': ' + e.reward : '');
     if (e.source === 'bits') return 'Bits' + (e.bits ? ': ' + e.bits : '');
+    if (e.source === 'tip') return 'Tip' + (e.amount ? ': ' + e.amount + (e.currency ? ' ' + e.currency : '') : '');
     return 'Chat';
   }
 

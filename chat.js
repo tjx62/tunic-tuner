@@ -12,7 +12,7 @@
     $('chatKinds').appendChild(label);
   });
   var config = null, saver = null, logKey = '', fades = {};
-  var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'redemption_rewards', 'bits_min'];
+  var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'redemption_rewards', 'bits_min', 'tips_min'];
   var PATHS = { login: '/twitch/login', cancel: '/twitch/logout', logout: '/twitch/logout',
                 connect: '/twitch/connect', disconnect: '/twitch/disconnect' };
 
@@ -43,6 +43,9 @@
     var ev = $('chatEvents'), evt = v.events ? v.events.text : '';
     if (ev.textContent !== evt) ev.textContent = evt;
     ev.hidden = !v.events; ev.className = v.events && v.events.bad ? 'bad' : 'xsub';
+    var tp = $('chatTips'), tpt = v.tips ? v.tips.text : '';
+    if (tp.textContent !== tpt) tp.textContent = tpt;
+    tp.hidden = !v.tips; tp.className = v.tips && v.tips.bad ? 'bad' : 'xsub';
     if (v.code) {
       $('chatUserCode').textContent = v.code.code;
       var a = $('chatLink');
@@ -69,12 +72,13 @@
     TEXT.forEach(function (k) {
       if (!busy(k) && document.activeElement !== el[k]) el[k].value = f[k];
     });
-    ['mods_only', 'block_dark', 'reply_on_errors', 'reply_on_success', 'redemptions_enabled', 'bits_enabled'].forEach(function (k) {
+    ['mods_only', 'block_dark', 'reply_on_errors', 'reply_on_success', 'redemptions_enabled', 'bits_enabled', 'tips_enabled'].forEach(function (k) {
       if (!busy(k)) el[k].checked = f[k];
     });
     if (!busy('tunics')) C.TUNICS.forEach(function (t) { el[t].checked = f.tunics[t]; });
     $('chatReplies').hidden = !c.reply_kinds;
     $('chatPoints').hidden = !c.redemption_rewards;   /* an older bridge */
+    $('chatTipRules').hidden = c.tips_min === undefined;
     if (!busy('kinds')) C.REPLY_KINDS.forEach(function (k) { el['reply_' + k[0]].checked = f.kinds[k[0]]; });
   }
 
@@ -88,7 +92,8 @@
              global_cooldown: el.global_cooldown.value, max_per_minute: el.max_per_minute.value,
              tunics: tunics, block_dark: el.block_dark.checked,
              redemptions_enabled: el.redemptions_enabled.checked, redemption_rewards: el.redemption_rewards.value,
-             bits_enabled: el.bits_enabled.checked, bits_min: el.bits_min.value };
+             bits_enabled: el.bits_enabled.checked, bits_min: el.bits_min.value,
+             tips_enabled: el.tips_enabled.checked, tips_min: el.tips_min.value };
   }
 
   /* the line next to a setting: Saving…, Saved, or what is wrong */

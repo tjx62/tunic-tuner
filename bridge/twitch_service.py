@@ -1,8 +1,9 @@
-"""Twitch chat, channel point rewards and bits cheers -> rules -> game: what the command line, the HTTP API and the app share."""
+"""Twitch chat, channel point rewards, bits cheers and StreamElements tips -> rules -> game: what the command line, the HTTP API and the app share."""
 import json, os, sys, threading, time
 
 from .chat_rules import ChatRules, Config, ConfigError, Message
 from .replies import ReplyGate, compose, refusal_key
+from .stream_tips import StreamElementsTips, TipTokenStore
 from .twitch_auth import (BITS_SCOPE, CLIENT_ID, REDEMPTIONS_SCOPE, AuthError, TokenStore, TwitchAuth,
                           default_config_dir, write_private_json)
 from .twitch_chat import TwitchChat
@@ -21,10 +22,11 @@ def subscriptions(config):
 
 
 class TwitchService:
-    """Chat settings live in <config_dir>/chat.json, the sign-in in <config_dir>/twitch_token.json."""
+    """Chat settings live in <config_dir>/chat.json, the sign-in in <config_dir>/twitch_token.json, the
+    StreamElements token in <config_dir>/streamelements_token.json."""
 
     def __init__(self, core, config_dir=None, client_id=CLIENT_ID, channel=None, auth=None, chat=None, clock=time.monotonic,
-                 events=None):
+                 events=None, tips=None):
         self.core = core
         config_dir = config_dir or default_config_dir()
         self.config_path = os.path.join(config_dir, 'chat.json')
@@ -33,7 +35,9 @@ class TwitchService:
         self.config_lock = threading.Lock()
         self.chat = chat or TwitchChat(self.auth, self.handle, channel)
         self.events = events or TwitchEventSub(self.auth, self.handle_event, subscriptions(self.rules.config))
-        self.link_lock = threading.RLock()   # chat and events start and stop together
+        self.tips = tips or StreamElementsTips(TipTokenStore(os.path.join(config_dir, 'streamelements_token.json')),
+                                               self.handle_tip)
+        self.link_lock = threading.RLock()   # chat, events and tips start and stop together
         self.gate = ReplyGate(clock)
         self.auth.on_login = self._signed_in_again
 
@@ -45,8 +49,12 @@ class TwitchService:
                 self.connect()
 
     def _sync_events(self):
-        """Channel points and bits are listened to while chat is, if the settings and the sign-in allow."""
+        """Channel points, bits and tips are listened to while chat is, if the settings and the sign-ins allow."""
         with self.link_lock:
+            if self.chat.status()['running'] and self.rules.config.tips_enabled:
+                self.tips.connect()
+            else:
+                self.tips.disconnect()
             wanted = subscriptions(self.rules.config)
             self.events.want(wanted)
             if self.chat.status()['running'] and any(self.auth.has_scope(NEEDS[kind][0]) for kind, _, _ in wanted):
@@ -129,15 +137,25 @@ class TwitchService:
                           is_anonymous=anonymous)
         return self.handle(message, bits=bits)
 
+    def handle_tip(self, tip):
+        """One paid StreamElements tip (stream_tips.Tip)."""
+        if not self.rules.config.tips_enabled:
+            return None
+        name = tip.name or ANONYMOUS
+        # the name is whatever the tipper typed, so it never makes them a mod or the broadcaster
+        message = Message(user=name.lower(), display_name=name, text=tip.message, timestamp=time.time(),
+                          is_anonymous=not tip.name)
+        return self.handle(message, tip=(tip.amount, tip.currency))
+
     def _heard_as_cheer(self):
         """Will EventSub report the cheers of the chat being read?"""
         events = self.events.status()
         return (events['connected'] and self.chat.status()['channel'] == (self.auth.login_name() or '').lower()
                 and any(s['type'] == CHEER and s['status'] == 'enabled' for s in events['subscriptions']))
 
-    def handle(self, message, reward=None, bits=None):
-        """One chat message, with `reward` one redemption, or with `bits` one cheer: the rules decide, an accepted
-        command goes to the game."""
+    def handle(self, message, reward=None, bits=None, tip=None):
+        """One chat message, with `reward` one redemption, with `bits` one cheer, or with `tip` one tip: the rules
+        decide, an accepted command goes to the game."""
         # a cheer is also a chat message: leave it to the cheer event, or it is handled (and answered) twice
         if message.bits and self.rules.config.bits_enabled and self._heard_as_cheer():
             return None
@@ -147,7 +165,7 @@ class TwitchService:
             found.append(self.live_target())
             return None if found[0] else 'no game is connected'
 
-        action = self.rules.handle(message, unavailable=unavailable, reward=reward, bits=bits)
+        action = self.rules.handle(message, unavailable=unavailable, reward=reward, bits=bits, tip=tip)
         if action.kind == 'set':
             self.core.apply(action.colors, found[0])
         elif action.kind == 'reset':
@@ -167,6 +185,8 @@ class TwitchService:
         """-> 'sent', 'skipped: ...' or 'failed: send error'."""
         config = self.rules.config
         source = action.entry['source']
+        if source == 'tip':
+            return 'skipped: tip'   # the tipper's name need not be a Twitch account: "@name" could ping someone else
         if message.is_anonymous:
             return 'skipped: anonymous'   # nobody to answer, and "@anonymous" may be someone
         # the bridge posts as the signed-in account: skip only its own replies, so the streamer is answered too
@@ -197,6 +217,7 @@ class TwitchService:
         return {'can_reply': can_reply, 'reply_notice': SIGN_IN_AGAIN if can_reply is False else None,
                 'redemptions_enabled': self.rules.config.redemptions_enabled,
                 'bits_enabled': self.rules.config.bits_enabled,
+                'tips_enabled': self.rules.config.tips_enabled, 'tips': self.tips.status(),
                 'missing_scopes': missing, 'eventsub': self.events.status(),
                 'last_send_error': self.chat.send_error,
                 'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],
@@ -221,3 +242,4 @@ class TwitchService:
         with self.link_lock:
             self.chat.disconnect()
             self.events.disconnect()
+            self.tips.disconnect()

@@ -64,10 +64,11 @@ class _GiveUp(Exception):
 
 
 class WebSocket:
-    """The client side of one connection. One thread reads and writes it."""
+    """The client side of one connection. One thread reads and writes it. `peer` names the server in errors."""
 
-    def __init__(self, sock):
-        self.sock = sock
+    def __init__(self, sock, peer='Twitch'):
+        self.sock, self.peer = sock, peer
+        self.reads = 0        # reads that brought data, pings included: shows the connection is alive
         self.buffer = b''
         self.parts = None     # the fragments so far of an unfinished text message
 
@@ -80,7 +81,7 @@ class WebSocket:
         while b'\r\n\r\n' not in data:
             chunk = self.sock.recv(4096)
             if not chunk or len(data) > 16384:
-                raise _Retry('Twitch did not answer the WebSocket handshake')
+                raise _Retry('%s did not answer the WebSocket handshake' % self.peer)
             data += chunk
         head, _, self.buffer = data.partition(b'\r\n\r\n')
         status, *lines = head.decode('latin-1').split('\r\n')
@@ -89,13 +90,15 @@ class WebSocket:
         if (status.split()[1:2] != ['101'] or headers.get('upgrade', '').lower() != 'websocket'
                 or 'upgrade' not in headers.get('connection', '').lower()
                 or headers.get('sec-websocket-accept') != accept):
-            raise _Retry('Twitch refused the WebSocket handshake')
+            raise _Retry('%s refused the WebSocket handshake' % self.peer)
 
     def send(self, opcode, payload=b''):
-        """One whole frame, masked as RFC 6455 requires of clients. Only used for control frames."""
-        assert len(payload) <= 125
+        """One whole frame, masked as RFC 6455 requires of clients, under 64 KiB."""
+        n = len(payload)
+        assert n < 65536 and (opcode < CLOSE or n <= 125)
+        length = bytes((0x80 | n,)) if n <= 125 else b'\xfe' + struct.pack('!H', n)
         mask = os.urandom(4)
-        self.sock.sendall(bytes((0x80 | opcode, 0x80 | len(payload))) + mask
+        self.sock.sendall(bytes((0x80 | opcode,)) + length + mask
                           + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
 
     def _frame(self):
@@ -105,9 +108,9 @@ class WebSocket:
             return None
         fin, opcode, length, start = data[0] & 0x80, data[0] & 0x0F, data[1] & 0x7F, 2
         if data[0] & 0x70 or data[1] & 0x80:   # no extensions were asked for; servers never mask
-            raise _Retry('bad WebSocket frame from Twitch')
+            raise _Retry('bad WebSocket frame from %s' % self.peer)
         if opcode >= CLOSE and (not fin or length > 125):
-            raise _Retry('bad WebSocket control frame from Twitch')
+            raise _Retry('bad WebSocket control frame from %s' % self.peer)
         if length >= 126:
             size = 2 if length == 126 else 8
             if len(data) < start + size:
@@ -115,7 +118,7 @@ class WebSocket:
             length = struct.unpack('!H' if size == 2 else '!Q', data[start:start + size])[0]
             start += size
         if length > MAX_MESSAGE:
-            raise _Retry('oversized message from Twitch')
+            raise _Retry('oversized message from %s' % self.peer)
         if len(data) < start + length:
             return None
         self.buffer = data[start + length:]
@@ -135,9 +138,10 @@ class WebSocket:
                 except socket.timeout:
                     return None
                 if not chunk:
-                    raise _Retry('Twitch closed the connection')
+                    raise _Retry('%s closed the connection' % self.peer)
                 self.buffer += chunk
                 has_read = True
+                self.reads += 1
                 continue
             fin, opcode, payload = frame
             if opcode == PING:
@@ -148,18 +152,18 @@ class WebSocket:
                 except OSError:
                     pass
                 code = struct.unpack('!H', payload[:2])[0] if len(payload) >= 2 else None
-                raise _Retry('Twitch closed the connection%s' % (' (code %d)' % code if code else ''))
+                raise _Retry('%s closed the connection%s' % (self.peer, ' (code %d)' % code if code else ''))
             elif opcode in (TEXT, CONTINUATION):
                 if (opcode == TEXT) != (self.parts is None):
-                    raise _Retry('bad WebSocket fragment from Twitch')
+                    raise _Retry('bad WebSocket fragment from %s' % self.peer)
                 self.parts = (self.parts or b'') + payload
                 if len(self.parts) > MAX_MESSAGE:
-                    raise _Retry('oversized message from Twitch')
+                    raise _Retry('oversized message from %s' % self.peer)
                 if fin:
                     message, self.parts = self.parts, None
                     return message.decode('utf-8', 'replace')
             elif opcode != PONG:
-                raise _Retry('unexpected WebSocket frame from Twitch')
+                raise _Retry('unexpected WebSocket frame from %s' % self.peer)
 
     def close(self):
         """Says goodbye if it still can, then drops the connection."""
