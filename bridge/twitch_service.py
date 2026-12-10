@@ -2,13 +2,12 @@
 import json, os, sys, threading, time
 
 from .chat_rules import ChatRules, Config, ConfigError
+from .colors import VANILLA   # RetroArch has no "restore", so reset writes these
 from .replies import ReplyGate, compose, refusal_key
 from .twitch_auth import CLIENT_ID, AuthError, TokenStore, TwitchAuth, default_config_dir, write_private_json
 from .twitch_chat import TwitchChat
 
-# The game's own NTSC-U 1.2 tunic colors: RetroArch has no "restore", so reset writes these.
 SIGN_IN_AGAIN = 'Sign in again to let the bridge reply in chat'
-VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
 
 
 class TwitchService:
@@ -61,7 +60,8 @@ class TwitchService:
         core = self.core
         reachable = {'soh': lambda: bool(core.sail and core.sail.connected()),
                      'retroarch': lambda: core.ra.status() is not None,
-                     'azahar': lambda: bool(core.azahar) and core.azahar.game_status()['state'] in ('ready', 'waiting')}
+                     'azahar': lambda: bool(core.azahar) and core.azahar.game_status()['state'] in ('ready', 'waiting'),
+                     'pj64': lambda: bool(core.pj64 and core.pj64.connected())}
         last = core.state.snapshot()['target']
         for target in sorted(reachable, key=lambda t: t != last):   # stable: soh first when there is no last
             if reachable[target]():
@@ -80,7 +80,7 @@ class TwitchService:
         if action.kind == 'set':
             self.core.apply(action.colors, found[0])
         elif action.kind == 'reset':
-            if found[0] in ('soh', 'azahar'):
+            if found[0] in ('soh', 'azahar', 'pj64'):
                 self.core.restore(found[0])
             else:
                 self.core.apply(dict(VANILLA), found[0])

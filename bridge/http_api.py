@@ -1,6 +1,6 @@
 """The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
 
-  GET  /status, GET /state, POST /colors?target=retroarch|soh|azahar, POST /restore?target=soh|azahar
+  GET  /status, GET /state, POST /colors?target=retroarch|soh|azahar|pj64, POST /restore?target=soh|azahar|pj64
   (target=azahar answers 501 when Azahar runs a game other than Ocarina of Time 3D, Europe or USA)
   With a TwitchService:
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
@@ -21,11 +21,11 @@ ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
 TWITCH_POSTS = ('/twitch/login', '/twitch/logout', '/twitch/connect', '/twitch/disconnect')
 
 
-def make_handler(ra, sail=None, core=None, twitch=None, azahar=None):
+def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
     """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app).
     `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes."""
-    core = core or Core(ra, sail, azahar=azahar)
-    ra, sail, azahar = core.ra, core.sail, core.azahar
+    core = core or Core(ra, sail, azahar=azahar, pj64=pj64)
+    ra, sail, azahar, pj64 = core.ra, core.sail, core.azahar, core.pj64
 
     class H(BaseHTTPRequestHandler):
         server_version = 'TunicBridge'
@@ -127,7 +127,8 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None):
             running = bool(azahar and azahar.status())
             self._send(200, {'bridge': True, 'retroarch': info is not None, 'info': info,
                              'soh': bool(sail and sail.connected()), 'sail': sail is not None,
-                             'azahar': running, 'azahar_game': azahar.game_status() if running else None})
+                             'azahar': running, 'azahar_game': azahar.game_status() if running else None,
+                             'pj64': bool(pj64 and pj64.connected())})
 
         def do_POST(self):
             u = urlparse(self.path)
@@ -142,7 +143,7 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None):
                 return self._send(403, {'error': 'origin not allowed'})
             if u.path == '/restore':
                 if target == 'retroarch':
-                    return self._send(400, {'error': 'restore is for target=soh or azahar'})
+                    return self._send(400, {'error': 'restore is for target=soh, azahar or pj64'})
                 try:
                     core.restore(target)
                 except NotSupported as e:

@@ -1,6 +1,6 @@
 # Tunic Tuner — Ocarina of Time Tunic Colors
 
-Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch or Ship of Harkinian, or let your Twitch chat choose — donate-hex approved.
+Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch, Ship of Harkinian or Project64, or let your Twitch chat choose — donate-hex approved.
 
 ## Run
 - Double-click `Start.bat` (starts a local static server and opens the app), **or**
@@ -26,7 +26,7 @@ Drag the picker and watch the tunic change in the running game: RetroArch + Mupe
 3. In the app, tick **Live: connect to RetroArch** (below the model view). The status says *Connected*, *Bridge not found* or *RetroArch not found*. Same and per-tunic modes are both followed; writes are throttled while you drag.
 - **Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host (where RetroArch runs), not in Docker. Use the app at `http://localhost:8812/index.html`; the default bridge address `http://127.0.0.1:8814` works. If RetroArch is on another machine, use `--retroarch HOST:55355` (the bridge address field is under "How to set it up").
 - The bridge only accepts requests from pages on `localhost` / `127.0.0.1`. It writes the exact hex (no 5-bit snapping) to the tunic bytes at `0x800F8128` (+3 Goron, +6 Zora), using the core's word-swapped memory (`address ^ 3`). Disable any RetroArch cheat that sets the tunic color, or it will overwrite the live values every frame.
-- Test: `python -m unittest discover` from the repo folder runs all the bridge tests (fake RetroArch, Sail and Azahar, no emulator or game).
+- Test: `python -m unittest discover` from the repo folder runs all the bridge tests (fake RetroArch, Sail, Azahar and Project64, no emulator or game).
 
 ### Live update in Ship of Harkinian
 
@@ -55,6 +55,29 @@ The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Az
 - The color is painted into the tunic's texture, so shading and the belt stay as they were.
 - **Only on a network you trust.** Azahar's RPC server has no password and listens on **all network interfaces** (UDP 45987), so anyone who can reach your computer can read and write the game's memory while it is on. Turn it off when you don't need it, and don't let your firewall open it to others.
 
+### Live update in Project64
+
+The bridge changes the tunics in **Ocarina of Time NTSC-U 1.2** running in [Project64](https://www.pj64-emu.com/) **4.x** (Windows only), through a small script that runs inside the emulator: [`mods/project64/tunic-bridge.js`](mods/project64/tunic-bridge.js). The picker page has no Project64 choice yet, so colors come from Twitch chat or from `curl`.
+1. In Project64 turn on the debugger: **Options → Configuration**, on **General settings** untick **Hide advanced settings**, then on the **Advanced** page tick **Enable debugger**. Restart Project64.
+2. Open **Debugger → Scripts...** Click the **...** button to open Project64's `Scripts` folder and copy `tunic-bridge.js` into it. Double-click `tunic-bridge.js` in the list to run it. To have it start with Project64, right-click it and choose **Autorun...**
+3. Start the game, then the bridge on the same machine: `python tools/live_bridge.py`. The script connects to `127.0.0.1:8815` and the script console says *connected*; `http://127.0.0.1:8814/status` shows `"pj64": true`. The order does not matter: the script keeps retrying.
+4. Send colors. In Windows PowerShell:
+   ```
+   Invoke-RestMethod -Method Post "http://127.0.0.1:8814/colors?target=pj64" -Body '{"kokiri":"#d01818","goron":"#ffd000","zora":"#e040e0"}'
+   Invoke-RestMethod -Method Post "http://127.0.0.1:8814/restore?target=pj64"
+   ```
+   With curl in bash (Git Bash, WSL):
+   ```
+   curl -X POST "http://127.0.0.1:8814/colors?target=pj64" -d '{"kokiri":"#d01818","goron":"#ffd000","zora":"#e040e0"}'
+   curl -X POST "http://127.0.0.1:8814/restore?target=pj64"
+   ```
+- The colors stay through a game reset or a loaded save state: the script writes them again. If the bridge restarts, the script reconnects; if Project64 or the script restarts, the bridge sends the current colors again.
+- `restore` writes the game's original colors back (Kokiri `#1E691B`, Goron `#641400`, Zora `#003C64`).
+- **NTSC-U 1.2 only.** With any other ROM (including randomizer seeds, which are built on 1.0) the script says so in its console and writes nothing. `"pj64": true` only means the script is connected, whatever game is loaded.
+- It writes the exact hex to the tunic bytes at `0x800F8128` (+3 Goron, +6 Zora). Turn off any cheat that sets the tunic color, or the two will fight.
+- Another port: start the bridge with `--pj64-port N` and change `PORT` at the top of the script (`--pj64-port 0` turns it off).
+- **Security:** the bridge listens on `127.0.0.1` only, so only programs on your computer can connect. It has no password; `--bind 0.0.0.0` opens it to your network.
+
 ## Twitch chat
 
 Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
@@ -66,7 +89,7 @@ Viewers change the tunic colors from your Twitch chat. The bridge reads chat (sc
 
 Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
 
-**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch, else Azahar with Ocarina of Time 3D. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors; on SoH and Azahar it restores the game's own.
+**Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch, else Azahar with Ocarina of Time 3D, else Project64 if its script is connected. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original NTSC-U 1.2 tunic colors; on SoH and Azahar it restores the game's own, and on Project64 it writes the original ones.
 
 **Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in (readable only by you where the system supports file modes; keep it private) and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
 
@@ -131,8 +154,9 @@ GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. 
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — non-root nginx-unprivileged (pinned alpine) image serving only the runtime files on port 8080; compose maps host 8812 -> 8080 with a healthcheck
 - `mods/oot3d/` — the optional [tunic mod](mods/oot3d/README.md) for Ocarina of Time 3D: C source, build script and the built patches
-- `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail / Azahar UDP)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `mods/project64/tunic-bridge.js` — the script that runs inside [Project64](#live-update-in-project64) and writes the colors the bridge sends
+- `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail / Azahar UDP / Project64 TCP)
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Project64, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers (security headers/CSP are in `docker/security-headers.conf`)
 
@@ -183,6 +207,7 @@ node tools/test_cosmetics.cjs
 node app/ui/test_logic.cjs
 node tools/test_picker_link.cjs
 node tools/test_chat.cjs
+node tools/test_pj64_script.cjs
 ```
 Both workflows ([`tests.yml`](.github/workflows/tests.yml), [`bridge-app.yml`](.github/workflows/bridge-app.yml)) run these. New Python tests go in a `test_*.py` file under `tests/`, `tools/` or `bridge/`, and every folder on the way needs an `__init__.py` (unittest skips it silently otherwise); import from the repo root and use only the standard library. A new Node test needs a `node <file>` line in the `node` job of `tests.yml`; the header comment of that file says the same.
 
