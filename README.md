@@ -48,9 +48,10 @@ The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Az
    curl -X POST "http://127.0.0.1:8814/colors?target=azahar" -d '{"kokiri":"#d01818","goron":"#ffd000","zora":"#e040e0"}'
    curl -X POST "http://127.0.0.1:8814/restore?target=azahar"
    ```
-- **Area changes:** the game reloads Link's own colors on every area change (door, loading zone, void-out). The bridge notices and paints again; you may see green for a moment. It also follows growing up and back, and changing tunics.
+- **Optional [tunic mod](mods/oot3d/README.md):** a small patch you drop into Azahar's mods folder. The game then paints the tunic itself, so colors stay through area changes with no flash of green. The bridge finds it on its own; `/status` shows `"mode": "mod"`, or `"repaint"` without it.
+- **Area changes without the mod:** the game reloads Link's own colors on every area change (door, loading zone, void-out). The bridge notices and paints again; you may see green for a moment. It also follows growing up and back, and changing tunics.
 - Child Link wears only the Kokiri tunic, so only the `kokiri` color shows on them. Adult Link has a color for each of the three.
-- `restore` puts the game's own colors back and stops repainting.
+- `restore` puts the game's own colors back.
 - The color is painted into the tunic's texture, so shading and the belt stay as they were.
 - **Only on a network you trust.** Azahar's RPC server has no password and listens on **all network interfaces** (UDP 45987), so anyone who can reach your computer can read and write the game's memory while it is on. Turn it off when you don't need it, and don't let your firewall open it to others.
 
@@ -129,8 +130,9 @@ GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. 
 - `object_link_child_remake.glb` / `object_link_boy_remake.glb` — the Switch 2 remake models (built from your own NUP Explorer export and game package: run `tools/extract_remake_maps.cjs`, then `tools/convert_remake.cjs`; usage is at the top of each file), mirrored in app3d.js as base64 and tinted via `TUNIC_MATS_REMAKE`
 - `vendor/` — three.module.js + GLTFLoader/OrbitControls, vendored with relative imports (no importmap)
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — non-root nginx-unprivileged (pinned alpine) image serving only the runtime files on port 8080; compose maps host 8812 -> 8080 with a healthcheck
+- `mods/oot3d/` — the optional [tunic mod](mods/oot3d/README.md) for Ocarina of Time 3D: C source, build script and the built patches
 - `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail / Azahar UDP)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures; `etc1.py` is their format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers (security headers/CSP are in `docker/security-headers.conf`)
 
