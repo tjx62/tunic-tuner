@@ -17,7 +17,8 @@ class Core:
     def apply(self, colors, target='retroarch'):
         """colors: {tunic: 'rrggbb'} from bridge.colors; target: 'retroarch', 'soh' (needs Sail) or 'azahar'.
 
-        Raises oot3d.NotSupported (nothing recorded) when Azahar runs a game that cannot take colors."""
+        Raises oot3d.NotSupported (nothing recorded) when Azahar or RetroArch runs a game that cannot take
+        colors, or RetroArch cannot be asked which game it runs."""
         if not self.has_target(target):
             raise ValueError('unknown target: %r' % target)
         if not colors:

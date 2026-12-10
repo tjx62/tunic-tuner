@@ -1,6 +1,7 @@
 """Local stand-ins for Twitch: the OAuth endpoints (an HTTP function) and a plain-socket IRC server."""
 import queue, socket, time
 
+from bridge.n64_versions import Game as Running
 from bridge.twitch_auth import CLIENT_ID, DEVICE_URL, TOKEN_URL, VALIDATE_URL
 
 
@@ -90,6 +91,7 @@ class Game:
         self.calls, self.soh, self.retroarch = [], soh, retroarch
     def connected(self): return self.soh
     def status(self): return 'GET_STATUS PLAYING' if self.retroarch else None
+    def game_status(self): return Running('ready', None, '')
     def set(self, c): self.calls.append(('soh', c))
     def restore(self): self.calls.append(('soh restore',))
     def write_colors(self, c): self.calls.append(('retroarch', c))
