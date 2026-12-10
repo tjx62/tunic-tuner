@@ -57,11 +57,11 @@ The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Az
 
 ### Live update in Project64
 
-The bridge changes the tunics in **Ocarina of Time NTSC-U 1.2** running in [Project64](https://www.pj64-emu.com/) **4.x** (Windows only), through a small script that runs inside the emulator: [`mods/project64/tunic-bridge.js`](mods/project64/tunic-bridge.js). The picker page has no Project64 choice yet, so colors come from Twitch chat or from `curl`.
+The bridge changes the tunics in **Ocarina of Time NTSC-U 1.2** running in [Project64](https://www.pj64-emu.com/) **4.x** (Windows only), through a small script that runs inside the emulator: [`mods/project64/tunic-bridge.js`](mods/project64/tunic-bridge.js).
 1. In Project64 turn on the debugger: **Options → Configuration**, on **General settings** untick **Hide advanced settings**, then on the **Advanced** page tick **Enable debugger**. Restart Project64.
 2. Open **Debugger → Scripts...** Click the **...** button to open Project64's `Scripts` folder and copy `tunic-bridge.js` into it. Double-click `tunic-bridge.js` in the list to run it. To have it start with Project64, right-click it and choose **Autorun...**
 3. Start the game, then the bridge on the same machine: `python tools/live_bridge.py`. The script connects to `127.0.0.1:8815` and the script console says *connected*; `http://127.0.0.1:8814/status` shows `"pj64": true`. The order does not matter: the script keeps retrying.
-4. Send colors. In Windows PowerShell:
+4. In the picker choose **N64**, pick **Project64** in the *Game* list and tick **Live**. **Restore the game's colors** (or unticking Live) undoes it. Colors can also come from Twitch chat, or by hand. In Windows PowerShell:
    ```
    Invoke-RestMethod -Method Post "http://127.0.0.1:8814/colors?target=pj64" -Body '{"kokiri":"#d01818","goron":"#ffd000","zora":"#e040e0"}'
    Invoke-RestMethod -Method Post "http://127.0.0.1:8814/restore?target=pj64"
