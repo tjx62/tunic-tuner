@@ -2,7 +2,7 @@
 
 Windows: a value under HKCU\\...\\CurrentVersion\\Run. Linux: an XDG autostart .desktop file. Both have the
 same small interface (command() / enable() / disable()), and the registry is passed in, so tests use fakes."""
-import os, subprocess, sys
+import subprocess, sys
 from pathlib import Path
 
 from app import settings
