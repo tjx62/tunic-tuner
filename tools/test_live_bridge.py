@@ -1,5 +1,5 @@
 """python tools/test_live_bridge.py: the bridge against a fake RetroArch UDP socket (no emulator needed)."""
-import json, os, time, socket, sys, threading, unittest, urllib.request, urllib.error
+import json, os, time, socket, struct, sys, threading, unittest, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live_bridge as lb
@@ -114,6 +114,116 @@ class SailTests(unittest.TestCase):
         self.fake.got.clear(); self.post('/colors?target=soh', {'kokiri': '#ffffff'}); time.sleep(0.1)
         self.assertEqual(self.fake.got, [])
         self.assertEqual(self.post('/colors?target=nope', {'kokiri': '#ffffff'})[0], 400)
+
+
+class FakeAzahar(threading.Thread):
+    """Plays Azahar's RPC server as src/core/rpc does: 16-byte header, then data; keeps its own memory."""
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.s.bind(('127.0.0.1', 0))
+        self.got = []; self.memory = {}; self.answer = True; self.refuse = False; self.stray = False
+    def run(self):
+        while True:
+            try: d, a = self.s.recvfrom(65535)
+            except OSError: return
+            self.got.append(d)
+            if not self.answer: continue
+            version, rid, kind, size = struct.unpack('<IIII', d[:16])
+            addr, n = struct.unpack('<II', d[16:24])
+            out = b''
+            if self.refuse: pass
+            elif kind == 1: out = bytes(self.memory.get(addr + i, 0) for i in range(n))
+            elif kind == 2: self.memory.update((addr + i, b) for i, b in enumerate(d[24:24 + n]))
+            if self.stray:   # a late reply to some earlier request: the client must skip it
+                self.s.sendto(struct.pack('<IIII', version, rid ^ 1, kind, 4) + b'old!', a)
+            self.s.sendto(struct.pack('<IIII', version, rid, kind, len(out)) + out, a)
+
+
+class AzaharTests(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeAzahar(); self.fake.start()
+        self.azahar = lb.Azahar('127.0.0.1', self.fake.s.getsockname()[1], timeout=0.3)
+        self.ra = Fake(); self.ra.start()
+        ra = lb.RetroArch('127.0.0.1', self.ra.s.getsockname()[1])
+        self.core = lb.Core(ra, azahar=self.azahar)
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), lb.make_handler(ra, core=self.core))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = 'http://127.0.0.1:%d' % self.srv.server_address[1]
+    def tearDown(self):
+        self.srv.shutdown(); self.srv.server_close(); self.fake.s.close(); self.ra.s.close()
+    def req(self, path, body=None):
+        r = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(r) as f: return f.status, json.loads(f.read())
+        except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
+
+    def test_packet_encoding(self):
+        self.assertTrue(self.azahar.write_memory(0x08000000, b'\x12\xab\x34'))
+        self.assertEqual(self.azahar.read_memory(0x08000000, 3), b'\x12\xab\x34')
+        write, read = self.fake.got
+        version, wid, kind, size = struct.unpack('<IIII', write[:16])
+        self.assertEqual((version, kind, size), (2, 2, 11))
+        self.assertEqual(write[16:], b'\x00\x00\x00\x08' b'\x03\x00\x00\x00' b'\x12\xab\x34')
+        version, rid, kind, size = struct.unpack('<IIII', read[:16])
+        self.assertEqual((version, kind, size), (2, 1, 8))
+        self.assertEqual(read[16:], b'\x00\x00\x00\x08' b'\x03\x00\x00\x00')
+        self.assertNotEqual(wid, rid)
+
+    def test_chunking(self):
+        data = bytes(i % 251 for i in range(70000))
+        self.assertTrue(self.azahar.write_memory(0x14000000, data))
+        sent = [struct.unpack('<II', d[16:24]) for d in self.fake.got]
+        self.assertEqual(sent, [(0x14000000, 32760), (0x14000000 + 32760, 32760), (0x14000000 + 65520, 4480)])
+        self.assertTrue(all(len(d) <= 16 + 32 * 1024 for d in self.fake.got))
+        self.fake.got.clear()
+        self.assertEqual(self.azahar.read_memory(0x14000000, len(data)), data)
+        self.assertEqual([struct.unpack('<II', d[16:24])[1] for d in self.fake.got], [32768, 32768, 4464])
+
+    def test_reply_to_another_request_is_skipped(self):
+        self.fake.stray = True
+        self.fake.memory.update(enumerate(b'new!', 0x100000))
+        self.assertEqual(self.azahar.read_memory(0x100000, 4), b'new!')
+
+    def test_no_answer_times_out(self):
+        self.fake.answer = False
+        start = time.monotonic()
+        self.assertIsNone(self.azahar.read_memory(0x100000, 4))
+        self.assertFalse(self.azahar.write_memory(0x100000, b'x'))
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_refused_read(self):
+        self.fake.refuse = True       # Azahar answers a bad request with no data
+        self.assertIsNone(self.azahar.read_memory(0x100000, 4))
+
+    def test_status_true_and_false(self):
+        self.assertIs(self.req('/status')[1]['azahar'], True)
+        self.assertEqual(struct.unpack('<II', self.fake.got[-1][16:]), (0x00100000, 4))
+        self.fake.answer = False
+        self.assertIs(self.req('/status')[1]['azahar'], False)
+        self.fake.s.close()           # nothing listening at all
+        self.assertFalse(self.azahar.status())
+
+    def test_colors_say_not_supported_yet(self):
+        code, body = self.req('/colors?target=azahar', {'kokiri': '#123456'})
+        self.assertEqual(code, 501)
+        self.assertIn('not supported yet', body['error'])
+        time.sleep(0.1)
+        self.assertEqual((self.fake.got, self.ra.got), ([], []))     # nothing written anywhere
+        self.assertEqual(self.req('/state')[1], {'target': None, 'colors': {}})
+        self.assertEqual(self.req('/colors?target=azahar', {'kokiri': 'zz'})[0], 400)
+        self.assertEqual(self.req('/restore?target=azahar', {})[0], 400)
+
+    def test_writer_hook_gets_the_colors(self):
+        seen = []
+        self.azahar.tunics = type('Writer', (), {'write': lambda _, a, c: seen.append((a, c))})()
+        self.assertEqual(self.req('/colors?target=azahar', {'goron': '#AABBCC'})[0], 200)
+        self.assertEqual(seen, [(self.azahar, {'goron': 'AABBCC'})])
+        self.assertEqual(self.req('/state')[1]['colors'], {'goron': '#aabbcc'})
+        self.assertEqual(self.req('/state')[1]['target'], 'azahar')
+
+    def test_without_azahar(self):
+        with self.assertRaises(ValueError):
+            lb.Core(self.core.ra).apply({'kokiri': '000000'}, 'azahar')
 
 
 class T(unittest.TestCase):

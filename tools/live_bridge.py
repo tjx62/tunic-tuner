@@ -11,12 +11,16 @@ Ship of Harkinian: the bridge also LISTENS on 127.0.0.1:43384 (--sail-port). SoH
 (Network > Sail > Enable) is a TCP client that connects there; messages are JSON, each ended by a NUL byte.
 Per tunic the bridge sends `set gCosmetics.Link.<Kokiri|Goron|Zora>Tunic.Value #RRGGBBFF` and `... .Changed 1`.
 
+Azahar (3DS emulator): the bridge talks to its RPC server (--azahar, UDP 45987; in Azahar turn on
+Emulation > Configure > Debug > Enable RPC server). The bridge can tell whether it answers, but cannot set
+Ocarina of Time 3D's tunic colors yet.
+
 HTTP API (CORS only for pages served from localhost / 127.0.0.1):
-  GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "info": "GET_STATUS PLAYING ..."}
+  GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "info": "GET_STATUS PLAYING ..."}
   POST /colors   -> body {"kokiri":"#rrggbb","goron":"#rrggbb","zora":"#rrggbb"}  (any subset)
-                    ?target=retroarch (default) or ?target=soh
+                    ?target=retroarch (default), ?target=soh or ?target=azahar (501: not supported yet)
   POST /restore?target=soh -> vanilla tunic colors again (Changed 0)
-  GET  /state    -> {"target": "retroarch"|"soh"|null, "colors": {"kokiri": "#rrggbb", ...}}  (last colors applied)
+  GET  /state    -> {"target": "retroarch"|"soh"|"azahar"|null, "colors": {"kokiri": "#rrggbb", ...}}  (last colors applied)
 
 Twitch chat (!tunic commands; sign-in and routes in the README's "Twitch chat" section):
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
@@ -27,7 +31,7 @@ import argparse, os, sys
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo root, for bridge/
-from bridge import BASE, SAIL_PORT, TUNICS, Core, RetroArch, Sail, TwitchService, clean_channel, make_handler   # noqa: E402 (BASE, TUNICS: tests)
+from bridge import AZAHAR_PORT, BASE, SAIL_PORT, TUNICS, Azahar, Core, RetroArch, Sail, TwitchService, clean_channel, make_handler   # noqa: E402 (BASE, TUNICS: tests)
 from bridge.twitch_auth import CLIENT_ID   # noqa: E402
 
 
@@ -36,6 +40,7 @@ def main():
     p.add_argument('--port', type=int, default=8814, help='HTTP port for the browser (default 8814)')
     p.add_argument('--bind', default='127.0.0.1', help='address to listen on (default 127.0.0.1)')
     p.add_argument('--retroarch', default='127.0.0.1:55355', help='RetroArch network command host:port')
+    p.add_argument('--azahar', default='127.0.0.1:%d' % AZAHAR_PORT, help='Azahar RPC server host:port (default %(default)s)')
     p.add_argument('--sail-port', type=int, default=SAIL_PORT, help='TCP port Ship of Harkinian connects to (default 43384; 0 = off)')
     p.add_argument('--twitch', action='store_true', help='read Twitch chat from the start (needs an earlier sign-in)')
     p.add_argument('--twitch-channel', help="channel whose chat to read (default: the signed-in account's)")
@@ -49,13 +54,15 @@ def main():
         p.error(str(e))
     host, _, port = a.retroarch.partition(':')
     ra = RetroArch(host or '127.0.0.1', int(port or 55355))
+    host, _, port = a.azahar.partition(':')
+    azahar = Azahar(host or '127.0.0.1', int(port or AZAHAR_PORT))
     sail = None
     if a.sail_port:
         try:
             sail = Sail(a.bind, a.sail_port)
         except OSError as e:
             print('Sail port %d not available (%s): Ship of Harkinian live update is off' % (a.sail_port, e), file=sys.stderr)
-    core = Core(ra, sail)
+    core = Core(ra, sail, azahar=azahar)
     twitch = TwitchService(core, config_dir=a.config_dir, client_id=a.twitch_client_id, channel=channel)
     srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, sail, core=core, twitch=twitch))
     print('Tunic Tuner bridge on http://%s:%d -> RetroArch %s:%d (Ctrl+C to stop)' % (a.bind, a.port, ra.addr[0], ra.addr[1]))

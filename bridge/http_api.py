@@ -1,6 +1,7 @@
 """The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
 
-  GET  /status, GET /state, POST /colors?target=retroarch|soh, POST /restore?target=soh
+  GET  /status, GET /state, POST /colors?target=retroarch|soh|azahar, POST /restore?target=soh
+  (target=azahar answers 501 until bridge/oot3d.py can write the colors)
   With a TwitchService:
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
 """
@@ -11,6 +12,7 @@ from urllib.parse import urlparse, parse_qs
 from .chat_rules import ConfigError
 from .colors import parse_body
 from .core import Core
+from .oot3d import NotSupported
 from .twitch_auth import AuthError
 
 ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
@@ -19,11 +21,11 @@ ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
 TWITCH_POSTS = ('/twitch/login', '/twitch/logout', '/twitch/connect', '/twitch/disconnect')
 
 
-def make_handler(ra, sail=None, core=None, twitch=None):
+def make_handler(ra, sail=None, core=None, twitch=None, azahar=None):
     """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app).
     `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes."""
-    core = core or Core(ra, sail)
-    ra, sail = core.ra, core.sail
+    core = core or Core(ra, sail, azahar=azahar)
+    ra, sail, azahar = core.ra, core.sail, core.azahar
 
     class H(BaseHTTPRequestHandler):
         server_version = 'TunicBridge'
@@ -123,7 +125,8 @@ def make_handler(ra, sail=None, core=None, twitch=None):
                 return self._send(200, {'target': s['target'], 'colors': {k: '#' + v for k, v in s['colors'].items()}})
             info = ra.status()
             self._send(200, {'bridge': True, 'retroarch': info is not None, 'info': info,
-                             'soh': bool(sail and sail.connected()), 'sail': sail is not None})
+                             'soh': bool(sail and sail.connected()), 'sail': sail is not None,
+                             'azahar': bool(azahar and azahar.status())})
 
         def do_POST(self):
             u = urlparse(self.path)
@@ -132,7 +135,7 @@ def make_handler(ra, sail=None, core=None, twitch=None):
             if u.path not in ('/colors', '/restore'):
                 return self._send(404, {'error': 'not found'})
             target = (parse_qs(u.query).get('target') or ['retroarch'])[0]
-            if target not in ('retroarch', 'soh') or (target == 'soh' and not sail):
+            if not core.has_target(target):
                 return self._send(400, {'error': 'unknown target'})
             if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
                 return self._send(403, {'error': 'origin not allowed'})
@@ -147,6 +150,9 @@ def make_handler(ra, sail=None, core=None, twitch=None):
                 colors = parse_body(data)
             except ValueError:   # ColorError, bad JSON, bad Content-Length
                 return self._send(400, {'error': 'expected {"kokiri":"#rrggbb", ...}'})
-            core.apply(colors, target)
+            try:
+                core.apply(colors, target)
+            except NotSupported as e:
+                return self._send(501, {'error': str(e)})
             self._send(200, {'ok': True, 'written': {k: '#' + v for k, v in colors.items()}})
     return H

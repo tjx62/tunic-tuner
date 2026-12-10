@@ -3,7 +3,8 @@ from .chat_rules import Action, ChatRules, Config, ConfigError, Message
 from .colors import TUNICS, ColorError, color_request, normalize_hex
 from .core import Core
 from .http_api import make_handler
-from .outputs import BASE, SAIL_PORT, RetroArch, Sail
+from .oot3d import NotSupported, OoT3DTunicWriter
+from .outputs import AZAHAR_PORT, BASE, SAIL_PORT, Azahar, RetroArch, Sail
 from .state import State
 from .twitch_auth import AuthError, TokenStore, TwitchAuth, default_config_dir
 from .twitch_chat import TwitchChat, clean_channel

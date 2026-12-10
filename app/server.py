@@ -17,7 +17,7 @@ FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
          '/logic.js': ('logic.js', 'text/javascript; charset=utf-8'),
          '/page.js': ('page.js', 'text/javascript; charset=utf-8')}
 PICKER_ROUTES = ('/status', '/state', '/colors', '/restore')
-GAMES = {'retroarch': 'RetroArch', 'soh': 'Ship of Harkinian'}
+GAMES = {'retroarch': 'RetroArch', 'soh': 'Ship of Harkinian', 'azahar': 'Azahar'}
 LOCAL_NAMES = ('127.0.0.1', 'localhost')
 
 
@@ -75,7 +75,7 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
             return {'settings': saved, 'defaults': settings.DEFAULTS,
                     'autostart': {'supported': auto is not None, 'label': getattr(auto, 'label', None)},
                     # the servers read their ports once, at start
-                    'restart_required': any(saved[k] != active[k] for k in ('http_port', 'sail_port', 'retroarch'))}
+                    'restart_required': any(saved[k] != active[k] for k in ('http_port', 'sail_port', 'retroarch', 'azahar'))}
 
         def _note_picker(self):
             origin = self.headers.get('Origin')
@@ -182,7 +182,7 @@ class HTTPServer(ThreadingHTTPServer):
 
 
 class Bridge:
-    """HTTP server + Sail + RetroArch client, as tools/live_bridge.py main() sets them up.
+    """HTTP server + Sail + RetroArch and Azahar clients, as tools/live_bridge.py main() sets them up.
 
     `auto` is app.autostart.default() in the real app; without it the page cannot change autostart.
 
@@ -193,6 +193,7 @@ class Bridge:
         """Raises OSError if the HTTP port is not available. A busy Sail port only turns Sail off."""
         host, port = settings.split_hostport(config['retroarch'])
         self.ra = bridge.outputs.RetroArch(host, port)
+        self.azahar = bridge.outputs.Azahar(*settings.split_hostport(config['azahar']))
         self.sail = None
         self.log = LogBuffer()
         if config['sail_port']:
@@ -204,7 +205,7 @@ class Bridge:
                 print('Sail port %d not available (%s): Ship of Harkinian live update is off'
                       % (config['sail_port'], e), file=sys.stderr)
         self.state = bridge.state.State()
-        self.core = bridge.Core(self.ra, self.sail, self.state)
+        self.core = bridge.Core(self.ra, self.sail, self.state, self.azahar)
         self.state.subscribe(self._log_colors)
         self.link = BrowserLink(self.log)
         self.updates = updates or UpdateChecker()

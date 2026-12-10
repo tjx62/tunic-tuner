@@ -15,10 +15,12 @@
     var sail = parsePort(form.sail_port);
     if (sail === null) errors.sail_port = 'Enter a whole number from 0 to 65535 (0 = off).';
     else values.sail_port = sail;
-    var ra = String(form.retroarch).trim();
-    var m = /^([^:\s](?:[^:]*[^:\s])?):(\d+)$/.exec(ra);
-    if (!m || !(Number(m[2]) > 0 && Number(m[2]) <= 65535)) errors.retroarch = 'Enter host:port, like 127.0.0.1:55355.';
-    else values.retroarch = ra;
+    [['retroarch', 55355], ['azahar', 45987]].forEach(function (field) {
+      var key = field[0], text = String(form[key]).trim();
+      var m = /^([^:\s](?:[^:]*[^:\s])?):(\d+)$/.exec(text);
+      if (!m || !(Number(m[2]) > 0 && Number(m[2]) <= 65535)) errors[key] = 'Enter host:port, like 127.0.0.1:' + field[1] + '.';
+      else values[key] = text;
+    });
     return { values: values, errors: errors };
   }
 
@@ -29,6 +31,10 @@
       if (!status.sail) return view('bad', 'Sail is off', 'Set a Sail port other than 0 that is free, then restart Tunic Bridge.');
       if (status.soh) return view('ok', 'Ship of Harkinian connected', '');
       return view('wait', 'Waiting for Ship of Harkinian', 'In the game: Network > Sail > Enable.');
+    }
+    if (target === 'azahar') {
+      if (status.azahar) return view('ok', 'Azahar connected', 'Changing tunic colors in Ocarina of Time 3D is not supported yet.');
+      return view('wait', 'Azahar not found', 'In Azahar: Emulation > Configure > Debug > Enable RPC server, then start the game.');
     }
     if (status.retroarch) return view('ok', 'RetroArch connected', status.info || '');
     return view('wait', 'RetroArch not found', 'Start the game and turn on Network Commands in RetroArch.');
