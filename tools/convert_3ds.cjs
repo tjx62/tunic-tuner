@@ -34,7 +34,6 @@ for (const l of fs.readFileSync(path.join(dir, mtlFile), 'utf8').split('\n')) {
 
 const V = [], VT = [], VN = [];
 const prims = []; let P = null, objN = '';
-const key = new Map();
 for (const l of lines) {
   const t = l.trim().split(/\s+/);
   if (t[0] === 'v') V.push(t.slice(1, 4).map(Number));
