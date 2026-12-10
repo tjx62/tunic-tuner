@@ -99,6 +99,27 @@ assert.deepStrictEqual([{ source: 'chat' }, { source: 'redemption', reward: 'Cha
   { source: 'bits', bits: 500 }].map((e) => C.describeEntry(entry(e)).source),
   ['Chat', 'Channel points: Change tunic color', 'Bits: 500']);
 
+// ---- StreamElements tips ----
+const tipped = { ...config, tips_enabled: false, tips_min: 5 };
+const tf = C.formFromConfig(tipped);
+assert.deepStrictEqual(C.applyFields(tipped, tf, C.FIELDS), tipped);
+const tipsOn = C.applyFields(tipped, { ...tf, tips_enabled: true, tips_min: ' 2.5 ' }, C.FIELDS);
+assert.deepStrictEqual([tipsOn.tips_enabled, tipsOn.tips_min], [true, 2.5]);
+assert.deepStrictEqual(C.applyFields(config, { ...tf, tips_enabled: true }, C.FIELDS), config);   // an older bridge
+for (const v of ['', '0', '-1', 'x']) assert.ok(C.fieldError({ ...tf, tips_min: v }, 'tips_min'), v);
+assert.strictEqual(C.fieldError({ ...tf, tips_min: '0.5' }, 'tips_min'), null);
+const tipView = (tips, extra) => C.statusView('ok', { signed_in: true, running: true, tips_enabled: true,
+  tips: { has_token: true, running: false, connected: false, last_error: null, ...tips }, ...extra }).tips;
+assert.match(tipView({ has_token: false }).text, /--streamelements-login/);
+assert.deepStrictEqual(tipView({ running: true, connected: true }), { text: 'Listening for StreamElements tips.', bad: false });
+assert.deepStrictEqual(tipView({ last_error: 'refused' }), { text: 'Not listening for tips: refused', bad: true });
+assert.match(tipView({ running: true }).text, /Connecting/);
+assert.match(tipView({}, { running: false }).text, /Press Connect/);
+assert.strictEqual(tipView({}, { tips_enabled: false }), null);
+assert.strictEqual(tipView({}, { signed_in: false }), null);
+assert.strictEqual(C.describeEntry({ source: 'tip', amount: 10, currency: 'USD', user: 'a', text: '!tunic red', result: 'set', colors: {} }).source,
+  'Tip: 10 USD');
+
 // ---- channel points and bits ----
 const points = { ...config, redemptions_enabled: false, redemption_rewards: ['Change tunic color', 'abc-123'],
   bits_enabled: false, bits_min: 100 };

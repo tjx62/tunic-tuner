@@ -9,7 +9,8 @@ Only accepted commands start a cooldown. The README lists the commands and rules
 
 A channel point redemption goes through the same handle(), with the viewer's text as the command's arguments,
 so it shares the rules, cooldowns and per-minute limit with chat. So does a bits cheer of at least bits_min:
-its message, without the cheermotes, is the arguments (the prefix may be typed too).
+its message, without the cheermotes, is the arguments (the prefix may be typed too). A tip of at least tips_min
+(StreamElements) is the same: its message is the arguments.
 """
 import dataclasses, math, re, threading, time
 from collections import deque
@@ -68,11 +69,13 @@ class Config:
     redemption_rewards: list = dataclasses.field(default_factory=list)   # reward titles or ids; empty = none count
     bits_enabled: bool = False           # bits cheers change colors too
     bits_min: int = 100                  # bits a cheer needs to count
+    tips_enabled: bool = False           # StreamElements tips change colors too
+    tips_min: float = 5                  # the amount a tip needs to count, in the tip's own currency
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
         for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success',
-                    'redemptions_enabled', 'bits_enabled'):
+                    'redemptions_enabled', 'bits_enabled', 'tips_enabled'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
         for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown',
                     'reply_refusal_cooldown'):
@@ -84,6 +87,8 @@ class Config:
             _check(type(v) is int and v >= 0, key, 'a whole number, 0 or more')
         _check(self.log_size <= 1000, 'log_size', '1000 or less')
         _check(type(self.bits_min) is int and self.bits_min >= 1, 'bits_min', 'a whole number, 1 or more')
+        _check(type(self.tips_min) in (int, float) and math.isfinite(self.tips_min) and self.tips_min > 0,
+               'tips_min', 'a number above 0')
         _check(isinstance(self.prefix, str) and len(self.prefix.split()) == 1, 'prefix', 'one word')
         self.prefix = self.prefix.strip().lower()
         _check(self.mode in MODES, 'mode', ' or '.join(MODES))
@@ -222,18 +227,20 @@ class ChatRules:
         with self.lock:
             return [dict(e, colors=dict(e['colors'])) for e in self._log]
 
-    def handle(self, message, unavailable=None, reward=None, bits=None):
+    def handle(self, message, unavailable=None, reward=None, bits=None, tip=None):
         """`unavailable()`, asked only for a command while chat is on, returns why it can't be applied now (or None).
         Such a command is ignored and starts no cooldown.
         `reward`: the title of the channel point reward redeemed. message.text is then what the viewer typed
         into it: only the arguments, without the prefix.
         `bits`: the amount cheered. message.text is then the cheer's message, cheermotes and all. Under bits_min it
-        is ignored, with no code, so it gets no reply."""
+        is ignored, with no code, so it gets no reply.
+        `tip`: (amount, currency) of a tip. message.text is then the tip's message. Under tips_min it is ignored."""
         with self.lock:
             text = message.text
             if bits is not None:
                 text = strip_cheermotes(text, self.config.color_names())
-                if text.lower().split()[:1] != [self.config.prefix]:
+            if bits is not None or tip is not None:
+                if text.lower().split()[:1] != [self.config.prefix]:   # the prefix is optional here
                     text = ('%s %s' % (self.config.prefix, text)).strip()
             elif reward is not None:
                 text = ('%s %s' % (self.config.prefix, text)).strip()
@@ -242,6 +249,8 @@ class ChatRules:
                 return Action('ignored', reason='not a command')
             if bits is not None and bits < self.config.bits_min:
                 action = Action('ignored', reason='below the minimum of %d bits' % self.config.bits_min)
+            elif tip is not None and tip[0] < self.config.tips_min:
+                action = Action('ignored', reason='below the minimum tip of %g' % self.config.tips_min)
             elif not self.config.enabled:
                 action = Action('ignored', reason='chat control is off', code='off')
             elif unavailable and (why := unavailable()):
@@ -255,7 +264,10 @@ class ChatRules:
                      'display_name': message.display_name or message.user,
                      'text': text[:TEXT_LIMIT], 'result': action.kind,
                      'colors': dict(action.colors), 'reason': action.reason,
-                     'source': 'bits' if bits is not None else 'chat' if reward is None else 'redemption'}
+                     'source': ('tip' if tip is not None else 'bits' if bits is not None
+                                else 'chat' if reward is None else 'redemption')}
+            if tip is not None:
+                entry['amount'], entry['currency'] = tip
             if bits is not None:
                 entry['bits'] = bits
             if reward is not None:

@@ -195,7 +195,7 @@
   .checks label{display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer}
   .checks input{width:18px;height:18px;accent-color:var(--gold);margin:0}
   .checks legend{color:var(--muted);font-size:12px;padding:0}
-  #chatErr,#chatReply.bad,#chatEvents.bad,.fstate.bad{color:#e0a040}
+  #chatErr,#chatReply.bad,#chatEvents.bad,#chatTips.bad,.fstate.bad{color:#e0a040}
   /* the state lines keep their room: text appearing must not move what is about to be clicked */
   .fstate{color:var(--muted);font-size:12px;line-height:18px}
   .rules .fstate,div.chat>.fstate{display:block;min-height:18px}
@@ -337,6 +337,7 @@
         </div>
         <p id="chatReply" role="status" hidden></p>
         <p id="chatEvents" role="status" hidden></p>
+        <p id="chatTips" role="status" hidden></p>
         <p id="chatErr" role="alert" hidden></p>
         <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>viewers type <code id="chatCmd">!tunic red</code></span></label>
         <span class="fstate" data-state="enabled" role="status"></span>
@@ -367,7 +368,7 @@
             </div>
         </details>
         <details id="chatPoints">
-          <summary>Channel points and bits</summary>
+          <summary>Channel points, bits and tips</summary>
           <p class="xsub">The chat rules (cooldowns, allowed tunics, limits) apply to these too.</p>
           <fieldset class="checks"><legend>Channel points <span class="fstate" data-state="redemptions_enabled" role="status"></span></legend>
             <label><input type="checkbox" name="redemptions_enabled"> Rewards change colors</label>
@@ -380,6 +381,14 @@
           </fieldset>
           <div class="rules">
             <div><label>Minimum bits per cheer <input name="bits_min" type="number" min="1" step="1"></label><span class="fstate" data-state="bits_min" role="status"></span></div>
+          </div>
+          <div id="chatTipRules">
+            <fieldset class="checks"><legend>StreamElements tips <span class="fstate" data-state="tips_enabled" role="status"></span></legend>
+              <label><input type="checkbox" name="tips_enabled"> Tips change colors</label>
+            </fieldset>
+            <div class="rules">
+              <div><label>Minimum tip amount <input name="tips_min" type="number" min="0" step="any"></label><span class="fstate" data-state="tips_min" role="status"></span></div>
+            </div>
           </div>
         </details>
         </form>

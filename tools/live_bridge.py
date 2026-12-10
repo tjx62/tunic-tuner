@@ -26,14 +26,18 @@ HTTP API (CORS only for pages served from localhost / 127.0.0.1):
 Twitch chat (!tunic commands; sign-in and routes in the README's "Twitch chat" section):
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
 
+StreamElements tips (README "Tips"): --streamelements-login asks for your token and saves it, then exits;
+--streamelements-logout deletes it. No HTTP route takes or shows it.
+
 The code is in the bridge/ package at the repo root; this file is its command line.
 """
-import argparse, os, sys
+import argparse, getpass, os, sys
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo root, for bridge/
 from bridge import AZAHAR_PORT, BASE, SAIL_PORT, TUNICS, Azahar, Core, RetroArch, Sail, TwitchService, clean_channel, make_handler   # noqa: E402 (BASE, TUNICS: tests)
-from bridge.twitch_auth import CLIENT_ID   # noqa: E402
+from bridge.stream_tips import TipTokenStore   # noqa: E402
+from bridge.twitch_auth import CLIENT_ID, default_config_dir   # noqa: E402
 
 
 def main():
@@ -46,9 +50,24 @@ def main():
     p.add_argument('--twitch', action='store_true', help='read Twitch chat from the start (needs an earlier sign-in)')
     p.add_argument('--twitch-channel', help="channel whose chat to read (default: the signed-in account's)")
     p.add_argument('--twitch-client-id', default=CLIENT_ID, help='Client ID of your own Twitch app (public client)')
-    p.add_argument('--config-dir', help='folder for the Twitch sign-in and chat settings '
+    p.add_argument('--streamelements-login', action='store_true', help='ask for your StreamElements token, save it and exit')
+    p.add_argument('--streamelements-logout', action='store_true', help='delete the saved StreamElements token and exit')
+    p.add_argument('--config-dir', help='folder for the sign-ins and chat settings '
                    '(default: %%APPDATA%%\\tunic-picker-bridge or ~/.config/tunic-picker-bridge)')
     a = p.parse_args()
+    if a.streamelements_login or a.streamelements_logout:
+        store = TipTokenStore(os.path.join(a.config_dir or default_config_dir(), 'streamelements_token.json'))
+        if a.streamelements_logout:
+            store.delete()
+            print('StreamElements token deleted. Restart a running bridge to stop its tips connection.')
+            return
+        try:
+            store.save(getpass.getpass('Paste your StreamElements overlay token or JWT (it stays hidden): '))
+        except ValueError as e:
+            p.error(str(e))
+        print('Saved to %s. Turn on "Tips change colors" in the picker; if the bridge is already running, '
+              'press Disconnect and Connect.' % store.path)
+        return
     try:
         channel = clean_channel(a.twitch_channel)
     except ValueError as e:

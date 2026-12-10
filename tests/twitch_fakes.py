@@ -164,8 +164,11 @@ class WSPeer:
         if len(head) < 2:
             return None
         assert head[1] & 0x80, 'client frames must be masked'
+        length = head[1] & 0x7F
+        if length == 126:
+            length = struct.unpack('!H', self.file.read(2))[0]
         mask = self.file.read(4)
-        payload = self.file.read(head[1] & 0x7F)
+        payload = self.file.read(length)
         return head[0] & 0x0F, bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
 
     def raw(self, data):
@@ -202,6 +205,30 @@ def cheer(message, bits=100, user='viewer', user_id='42'):
     return {'is_anonymous': user is None, 'user_id': user and user_id, 'user_login': user,
             'user_name': user and user.title(), 'broadcaster_user_id': '1234', 'broadcaster_user_login': 'streamer',
             'message': message, 'bits': bits}
+
+
+def astro_subscribed(peer, room='channel-1'):
+    """StreamElements (a FakeEventSub connection): reads the subscribe, welcomes and confirms. -> what was sent."""
+    sent = json.loads(peer.read()[1])
+    astro_send(peer, {'type': 'welcome', 'data': {'client_id': 'c1'}})
+    astro_send(peer, {'type': 'response', 'nonce': sent['nonce'],
+                      'data': {'message': 'successfully subscribed to topic', 'topic': 'channel.tips', 'room': room}})
+    return sent
+
+
+def astro_send(peer, obj):
+    peer.raw(frame(1, json.dumps(obj).encode()))
+
+
+def tip(message, amount=10, name='Tipper', tip_id='tip-1', **data):
+    """The `data` of a channel.tips message, as far as the bridge reads it."""
+    return dict({'_id': tip_id, 'channel': 'channel-1', 'status': 'success', 'approved': 'allowed',
+                 'donation': {'user': {'username': name, 'email': 'tipper@example.com'}, 'message': message,
+                              'amount': amount, 'currency': 'USD'}}, **data)
+
+
+def astro_tip(peer, data, room='channel-1'):
+    astro_send(peer, {'type': 'message', 'topic': 'channel.tips', 'room': room, 'data': data})
 
 
 class Game:
