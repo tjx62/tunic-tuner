@@ -26,6 +26,7 @@ TEXTS = {
     'off': 'chat color control is off right now',
     'no_game': 'no game is connected right now',
 }
+REDEMPTION_USAGE = "type [tunic] <color> in the reward's text box, e.g. red or zora blue"
 BAD_COLOR_PLAIN = "that's not a color (use #rgb or #rrggbb)"   # nothing of the value is safe to echo
 SET_TEXT = '{tunic} set to #{color}'
 RESET_TEXT = "tunics are back to the game's colors"
@@ -61,7 +62,12 @@ def compose(action, message, config):
         tunic = detail.get('tunic')
         detail.update(value=value, prefix=config.prefix,
                       tunic='the %s tunic' % tunic.title() if tunic else 'that tunic')
-        body = BAD_COLOR_PLAIN if code == 'bad_color' and not value else TEXTS[code].format(**detail)
+        if code == 'usage' and (action.entry or {}).get('source') == 'redemption':
+            body = REDEMPTION_USAGE      # they filled in a reward, not a chat command
+        elif code == 'bad_color' and not value:
+            body = BAD_COLOR_PLAIN
+        else:
+            body = TEXTS[code].format(**detail)
     return ('@%s %s' % (safe_name(message), body))[:MESSAGE_LIMIT]
 
 

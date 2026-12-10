@@ -1,6 +1,6 @@
 """Twitch EventSub over WebSocket (channel points, bits), with a minimal RFC 6455 client. Standard library only.
 
-Nothing uses this yet. The caller passes the subscriptions it wants and a callback:
+TwitchService uses it for channel point rewards. The caller passes the subscriptions it wants and a callback:
 
     client = TwitchEventSub(auth, on_event, [('channel.cheer', '1', {})])
     client.connect()          # on_event(subscription_type, event_dict) runs on the reader thread
@@ -25,8 +25,9 @@ from .twitch_auth import BITS_SCOPE, REDEMPTIONS_SCOPE, AuthError, http_json
 
 URL = 'wss://eventsub.wss.twitch.tv/ws'
 SUBSCRIBE_URL = 'https://api.twitch.tv/helix/eventsub/subscriptions'
+REDEMPTION = 'channel.channel_points_custom_reward_redemption.add'
 # subscription type -> (scope the sign-in needs, what to call it)
-NEEDS = {'channel.channel_points_custom_reward_redemption.add': (REDEMPTIONS_SCOPE, 'channel points'),
+NEEDS = {REDEMPTION: (REDEMPTIONS_SCOPE, 'channel points'),
          'channel.cheer': (BITS_SCOPE, 'bits'),
          'channel.bits.use': (BITS_SCOPE, 'bits')}
 VALIDATE_EVERY = 3600     # Twitch requires an hourly token check

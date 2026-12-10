@@ -190,6 +190,13 @@ class WSPeer:
     count = 0
 
 
+def redemption(typed, title='Change Tunic', reward_id='reward-id-1', user='viewer', user_id='42'):
+    """The event of channel.channel_points_custom_reward_redemption.add v1, as far as the bridge reads it."""
+    return {'id': 'redemption-1', 'broadcaster_user_id': '1234', 'broadcaster_user_login': 'streamer',
+            'user_id': user_id, 'user_login': user, 'user_name': user.title(), 'user_input': typed,
+            'status': 'unfulfilled', 'reward': {'id': reward_id, 'title': title, 'cost': 100, 'prompt': ''}}
+
+
 class Game:
     """Both outputs: records writes; `soh` / `retroarch` say whether each answers."""
     def __init__(self, soh=True, retroarch=False):

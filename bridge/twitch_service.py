@@ -1,10 +1,12 @@
-"""Twitch chat -> rules -> game: what the command line, the HTTP API and the app share."""
+"""Twitch chat and channel point rewards -> rules -> game: what the command line, the HTTP API and the app share."""
 import json, os, sys, threading, time
 
-from .chat_rules import ChatRules, Config, ConfigError
+from .chat_rules import ChatRules, Config, ConfigError, Message
 from .replies import ReplyGate, compose, refusal_key
-from .twitch_auth import CLIENT_ID, AuthError, TokenStore, TwitchAuth, default_config_dir, write_private_json
+from .twitch_auth import (BITS_SCOPE, CLIENT_ID, REDEMPTIONS_SCOPE, AuthError, TokenStore, TwitchAuth,
+                          default_config_dir, write_private_json)
 from .twitch_chat import TwitchChat
+from .twitch_eventsub import REDEMPTION, TwitchEventSub
 
 # The game's own NTSC-U 1.2 tunic colors: RetroArch has no "restore", so reset writes these.
 SIGN_IN_AGAIN = 'Sign in again to let the bridge reply in chat'
@@ -14,7 +16,8 @@ VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
 class TwitchService:
     """Chat settings live in <config_dir>/chat.json, the sign-in in <config_dir>/twitch_token.json."""
 
-    def __init__(self, core, config_dir=None, client_id=CLIENT_ID, channel=None, auth=None, chat=None, clock=time.monotonic):
+    def __init__(self, core, config_dir=None, client_id=CLIENT_ID, channel=None, auth=None, chat=None, clock=time.monotonic,
+                 events=None):
         self.core = core
         config_dir = config_dir or default_config_dir()
         self.config_path = os.path.join(config_dir, 'chat.json')
@@ -22,14 +25,26 @@ class TwitchService:
         self.rules = ChatRules(self._load_config())
         self.config_lock = threading.Lock()
         self.chat = chat or TwitchChat(self.auth, self.handle, channel)
+        self.events = events or TwitchEventSub(self.auth, self.handle_event, [(REDEMPTION, '1', {})])
+        self.link_lock = threading.RLock()   # chat and events start and stop together
         self.gate = ReplyGate(clock)
         self.auth.on_login = self._signed_in_again
 
     def _signed_in_again(self):
         """A new sign-in while chat is being read: reconnect, so the connection gets its permissions."""
-        if self.chat.status()['running']:
-            self.chat.disconnect()
-            self.chat.connect()
+        with self.link_lock:
+            if self.chat.status()['running']:
+                self.disconnect()
+                self.connect()
+
+    def _sync_events(self):
+        """Channel points are listened to while chat is, if the settings and the sign-in allow."""
+        with self.link_lock:
+            if (self.chat.status()['running'] and self.rules.config.redemptions_enabled
+                    and self.auth.can_read_redemptions()):
+                self.events.connect()
+            else:
+                self.events.disconnect()
 
     def _load_config(self):
         try:
@@ -54,6 +69,7 @@ class TwitchService:
         with self.config_lock:
             write_private_json(self.config_path, config.to_dict())
             self.rules.configure(config)
+        self._sync_events()
         return config
 
     def live_target(self):
@@ -68,15 +84,30 @@ class TwitchService:
                 return target
         return None
 
-    def handle(self, message):
-        """One chat message: the rules decide, an accepted command goes to the game."""
+    def handle_event(self, kind, event):
+        """One EventSub notification. A redemption of a listed reward is a command; anything else is ignored."""
+        config, reward, login = self.rules.config, event.get('reward'), event.get('user_login')
+        if kind != REDEMPTION or not config.redemptions_enabled or not isinstance(reward, dict):
+            return None
+        if not config.counts_reward(reward.get('title'), reward.get('id')) or not isinstance(login, str) or not login:
+            return None
+        user_id, typed = str(event.get('user_id') or ''), event.get('user_input')
+        # Twitch doesn't say whether the redeemer is a mod, so only the broadcaster is more than a viewer
+        message = Message(user=login.lower(), display_name=str(event.get('user_name') or login),
+                          is_broadcaster=bool(user_id) and user_id == event.get('broadcaster_user_id'),
+                          text=typed if isinstance(typed, str) else '', timestamp=time.time(), user_id=user_id)
+        return self.handle(message, reward=str(reward.get('title') or ''))
+
+    def handle(self, message, reward=None):
+        """One chat message, or with `reward` one redemption: the rules decide, an accepted command goes to the
+        game."""
         found = []
 
         def unavailable():
             found.append(self.live_target())
             return None if found[0] else 'no game is connected'
 
-        action = self.rules.handle(message, unavailable=unavailable)
+        action = self.rules.handle(message, unavailable=unavailable, reward=reward)
         if action.kind == 'set':
             self.core.apply(action.colors, found[0])
         elif action.kind == 'reset':
@@ -102,6 +133,10 @@ class TwitchService:
             return 'skipped: off'
         if not self.chat.can_post():
             return 'skipped: cannot post'
+        # redemptions are always the signed-in account's own: don't answer them in someone else's chat
+        if (action.entry['source'] == 'redemption'
+                and self.chat.status()['channel'] != (self.auth.login_name() or '').lower()):
+            return 'skipped: other channel'
         if action.kind in ('set', 'reset'):
             held = self.gate.allow(message.user, text, config.reply_user_cooldown)
         else:
@@ -114,7 +149,10 @@ class TwitchService:
         chat = self.chat.status()
         signed_in = self.auth.signed_in()
         can_reply = self.auth.can_post() if signed_in else None
+        missing = [s for s in (REDEMPTIONS_SCOPE, BITS_SCOPE) if not self.auth.has_scope(s)] if signed_in else None
         return {'can_reply': can_reply, 'reply_notice': SIGN_IN_AGAIN if can_reply is False else None,
+                'redemptions_enabled': self.rules.config.redemptions_enabled,
+                'missing_scopes': missing, 'eventsub': self.events.status(),
                 'last_send_error': self.chat.send_error,
                 'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],
                 'connected': chat['connected'], 'running': chat['running'],
@@ -124,13 +162,17 @@ class TwitchService:
         return self.auth.start_login()
 
     def logout(self):
-        self.chat.disconnect()
+        self.disconnect()
         self.auth.logout()
 
     def connect(self):
         if not self.auth.signed_in():
             raise AuthError('not signed in')
-        self.chat.connect()
+        with self.link_lock:
+            self.chat.connect()
+            self._sync_events()
 
     def disconnect(self):
-        self.chat.disconnect()
+        with self.link_lock:
+            self.chat.disconnect()
+            self.events.disconnect()

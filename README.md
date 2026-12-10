@@ -57,11 +57,11 @@ The bridge changes Link's tunic and hat in **Ocarina of Time 3D** running in [Az
 
 ## Twitch chat
 
-Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions and bits (`channel:read:redemptions`, `bits:read`); nothing uses them yet, and an older sign-in keeps working without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions and bits (`channel:read:redemptions`, `bits:read`): viewers can [spend channel points](#channel-point-rewards) on a color (nothing uses bits yet). An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules and the recent requests. The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
 1. Start the bridge: `python tools/live_bridge.py`
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
-3. Check `curl http://127.0.0.1:8814/twitch/status` shows `"signed_in": true`, then `curl -X POST http://127.0.0.1:8814/twitch/connect`. `"connected": true` means chat is being read.
+3. Check `curl http://127.0.0.1:8814/twitch/status` shows `"signed_in": true`, then `curl -X POST http://127.0.0.1:8814/twitch/connect`. `"connected": true` means chat is being read (and channel point rewards, [if set up](#channel-point-rewards)).
 4. Next time, `python tools/live_bridge.py --twitch` connects at start.
 
 Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
@@ -72,11 +72,11 @@ Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`
 
 | HTTP route | What it does |
 | --- | --- |
-| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits), `can_reply`, `reply_notice`, `last_send_error` |
+| `GET /twitch/status` | `signed_in`, `login`, `channel`, `connected`, `running`, `last_error`, `pending` (the code while a sign-in waits), `can_reply`, `reply_notice`, `last_send_error`, `redemptions_enabled`, `missing_scopes` (which of the channel points and bits permissions the sign-in lacks: sign in again to get them; `null` when signed out), `eventsub` (the channel points connection: `running`, `connected`, `last_error`, `subscriptions`, `notice`) |
 | `POST /twitch/login` | Starts a sign-in: `user_code`, `verification_uri`, `expires_in` |
-| `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat |
+| `POST /twitch/logout`, `/twitch/connect`, `/twitch/disconnect` | Forget the sign-in; start or stop reading chat and channel point rewards |
 | `GET /chat/config`, `PUT /chat/config` | Read or replace the settings below (left-out settings go back to their defaults) |
-| `GET /chat/recent` | The latest commands and what happened to each |
+| `GET /chat/recent` | The latest commands and what happened to each; `source` is `chat` or `redemption` (then `reward` is its title) |
 
 Turn chat control off and keep the other settings by sending the whole object from `GET /chat/config` back with `"enabled": false`, or use `/twitch/disconnect`.
 
@@ -112,11 +112,32 @@ Settings (`Config`, saved as JSON; any subset may be given):
 | `reply_kinds` | all | Refusals that get a reply: `usage`, `bad_color`, `tunic_not_allowed`, `color_blocked`, `color_too_dark`, `mods_only`, `cooldown`, `global_cooldown`, `rate_limit`, `off`, `no_game` |
 | `reply_user_cooldown` | `30` | Seconds between success replies to one viewer |
 | `reply_refusal_cooldown` | `10` | Window for refusal replies to one viewer, counted apart from success replies |
+| `redemptions_enabled` | `false` | [Channel point rewards](#channel-point-rewards) change colors too |
+| `redemption_rewards` | `[]` | Titles (any case) or ids of the rewards that count; empty = none |
 
 Cooldowns and the limit apply to mods too, except that a mod's or broadcaster's `reset` is never held back. Refused commands start no cooldown.
 
 ### Replies in chat
-The bridge answers as the signed-in account, threaded under the viewer's message, e.g. `@viewer you're on cooldown, try again in 16 s`. A sign-in made before this only allows reading: the panel and `/twitch/status` say **Sign in again to let the bridge reply in chat** (reading keeps working meanwhile). Per viewer there is one success reply per `reply_user_cooldown`. Refusals have their own budget: within `reply_refusal_cooldown` the same refusal is answered once, and at most 3 different ones. Each entry of `/chat/recent` has a `reply` field saying what happened (`sent`, `skipped: viewer limit`, `skipped: send limit`, `skipped: off`, `skipped: cannot post`, `skipped: own reply`, `failed: send error`). In all there is at most one reply every 2 seconds (Twitch allows 20 messages per 30 s); extra replies are dropped, not queued. The wording is in `bridge/replies.py`.
+The bridge answers as the signed-in account, threaded under the viewer's message, e.g. `@viewer you're on cooldown, try again in 16 s`. A sign-in made before this only allows reading: the panel and `/twitch/status` say **Sign in again to let the bridge reply in chat** (reading keeps working meanwhile). Per viewer there is one success reply per `reply_user_cooldown`. Refusals have their own budget: within `reply_refusal_cooldown` the same refusal is answered once, and at most 3 different ones. Each entry of `/chat/recent` has a `reply` field saying what happened (`sent`, `skipped: viewer limit`, `skipped: send limit`, `skipped: off`, `skipped: cannot post`, `skipped: own reply`, `skipped: other channel`, `failed: send error`). In all there is at most one reply every 2 seconds (Twitch allows 20 messages per 30 s); extra replies are dropped, not queued. The wording is in `bridge/replies.py`.
+
+### Channel point rewards
+Viewers spend channel points on a color. Twitch only has channel points for Affiliates and Partners.
+
+1. In the Twitch dashboard (**Viewer Rewards > Channel Points > Manage Rewards**), add a custom reward, for example **Change tunic color**, and turn on **Require Viewer to Enter Text**. Say in its description what to type: `red`, `#3b9b24` or `zora blue`.
+2. Put the reward's title in the settings. `PUT` replaces all settings, so send back everything from `GET /chat/config` with these two changed:
+   ```json
+   "redemptions_enabled": true, "redemption_rewards": ["Change tunic color"]
+   ```
+3. If you signed in before this, sign in again for the new permission (`POST /twitch/login`). Until then chat keeps working and `/twitch/status` says **Sign in again to enable channel points** (`eventsub.notice`).
+4. Connect as for chat. `"eventsub": {"connected": true, ...}` in `/twitch/status` means rewards are being listened to.
+
+What the viewer types is read like what follows `!tunic` in chat (`red`, `zora blue`, `reset`), and the same settings apply:
+- **Cooldowns and `max_per_minute` are shared with chat**: a viewer who just used `!tunic` is on cooldown for a reward too, and the other way round.
+- `enabled: false` turns rewards off as well. `allowed_tunics`, `blocked_colors`, `min_luminance` and the choice of game are as for chat.
+- Twitch doesn't say whether a redeemer is a mod, so everyone but you counts as a viewer: with `mods_only` only you can redeem, and with `reset_mods_only` only your `reset` works.
+- A refused redemption is answered in chat with the reason (per the [reply settings](#replies-in-chat)). **Points are not refunded**: an app can't refund rewards made in the Twitch dashboard. Refund by hand there if you want to; a cooldown on the reward itself avoids most refusals.
+- Rewards are always those of the account you signed in with. With `--twitch-channel` set to someone else's channel, they are not answered in chat.
+- Redemptions made while the bridge isn't connected are not applied later.
 
 ## Tests
 GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. Locally: see [Local development](#5-run-the-tests-as-ci-does). The top of the workflow says where new tests go.
@@ -132,7 +153,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs them on every pull request. 
 - `Dockerfile` / `docker-compose.yml` / `.dockerignore` — non-root nginx-unprivileged (pinned alpine) image serving only the runtime files on port 8080; compose maps host 8812 -> 8080 with a healthcheck
 - `mods/oot3d/` — the optional [tunic mod](mods/oot3d/README.md) for Ocarina of Time 3D: C source, build script and the built patches
 - `tools/live_bridge.py` — command line of the live-update bridge (browser HTTP → RetroArch UDP / SoH Sail / Azahar UDP)
-- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `twitch_eventsub.py` (channel point and bits events over a WebSocket; not used yet), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
+- `bridge/` — the bridge core: `colors.py` (checks and normalizes every color request), `state.py` (current colors, change listeners), `core.py` (applies a request to a game and records it), `outputs.py` (RetroArch, Sail, Azahar), `oot3d.py` (OoT3D tunic writer: where the game keeps Link's textures, or the tunic mod's mailbox; `etc1.py` is the texture format), `chat_rules.py` (chat commands and their rules), `twitch_auth.py` / `twitch_chat.py` / `twitch_service.py` (Twitch sign-in, chat reader, wiring to the game), `twitch_eventsub.py` (channel point events over a WebSocket), `http_api.py` (the page's HTTP API, plus `GET /state`). Python standard library only; neither it nor `tools/` is part of the Docker image
 - `tests/`, `tools/test_live_bridge.py` — bridge tests: `python -m unittest discover`
 - `docker/nginx.conf` — nginx site config: correct MIME types for `.js`/`.glb`, gzip, cache headers (security headers/CSP are in `docker/security-headers.conf`)
 
