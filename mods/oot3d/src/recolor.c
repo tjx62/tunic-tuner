@@ -41,7 +41,7 @@ static void bases(uint64_t block, Bases* out) {
 
 /* green is more than 1.4 times red and blue */
 static int is_green(const int c[3]) {
-    return c[1] > 20 && c[1] * 5 > c[0] * 7 && c[1] * 5 > c[2] * 7;
+    return c[1] > 21 && c[1] * 5 > c[0] * 7 && c[1] * 5 > c[2] * 7;
 }
 
 /* how far the block's base colors are from the wanted ones */
