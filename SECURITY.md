@@ -10,10 +10,11 @@ Tunic Tuner has no cloud service. Everything that listens is on your own machine
 
 | Listener | Default address | Code |
 |---|---|---|
-| Bridge HTTP API (`tools/live_bridge.py`) | `127.0.0.1:8814` (`--bind` can change it) | `tools/live_bridge.py:60`, `bridge/http_api.py` |
-| Desktop app (`app/`): the same API plus a settings page | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:214` |
-| Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py:65-68` |
-| RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py:10-16` |
+| Bridge HTTP API (`tools/live_bridge.py`) | `127.0.0.1:8814` (`--bind` can change it) | `tools/live_bridge.py:67`, `bridge/http_api.py` |
+| Desktop app (`app/`): the same API plus a settings page | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
+| Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py:66-69` |
+| RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py:11-17` |
+| Azahar RPC server (the bridge is the client) | Azahar itself listens on **all interfaces**, UDP `45987`, no password; off by default | `bridge/outputs.py`, `class Azahar` |
 
 Docker's `8812` only serves the static page. It holds no secret and has no write API.
 
@@ -24,18 +25,18 @@ Docker's `8812` only serves the static page. It holds no secret and has no write
 - a `Host` of `127.0.0.1:<port>` or `localhost:<port>`. This stops **DNS rebinding**: a foreign name pointed at 127.0.0.1 sends its own name in `Host`.
 - an `Origin`, if present, equal to one of those same hosts. This stops **CSRF** and other localhost ports: the picker on `localhost:8813` is refused.
 
-Settings changes are also limited to JSON, 4 KiB, validated values (`app/server.py:122-133`). The worst a caller could do here is change ports, the RetroArch address or start-with-OS, so the settings check is strict.
+Settings changes are also limited to JSON, 4 KiB, validated values (`app/server.py:122-133`). The worst a caller could do here is change ports, the RetroArch or Azahar address or start-with-OS, so the settings check is strict.
 
 Checked: a `Host: evil.example` request and a request with `Origin: http://localhost:9999` both get 403 on `/settings`; the right host with no Origin gets 200. `app/test_server.py` (`test_only_the_apps_own_page_may_use_settings`, `test_log_is_for_the_apps_own_page_only`) covers the same.
 
 ### Bridge API (`bridge/http_api.py`)
 
-CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`, line 16), because the picker can be served from any port. Other origins get 403 before anything runs. There is **no `Host` check** and no credential.
+CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`, line 18), because the picker can be served from any port. Other origins get 403 before anything runs. There is **no `Host` check** and no credential.
 
 | Endpoint | What it can do |
 |---|---|
 | `GET /status`, `/state` | Whether the game is connected; last colours sent |
-| `POST /colors`, `/restore` | Write tunic colours into RetroArch or SoH (only `#rrggbb` values, 4 KiB; `parse_body`) |
+| `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
 | `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:112`) |
 | `POST /twitch/login` | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
 | `POST /twitch/logout` | Deletes the saved token and disconnects chat |
@@ -57,7 +58,7 @@ The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not
 
 | Goal | Possible? |
 |---|---|
-| Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` undoes it for SoH |
+| Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` (or `azahar`) undoes it |
 | Disrupt the streamer's chat setup (`PUT /chat/config`, `logout`, `connect`/`disconnect`) | **Yes**: e.g. turn chat control off, loosen limits so chat can spam colours, or sign out |
 | Start a Twitch sign-in | Yes, but the attacker can't approve it: the user must enter the code on twitch.tv |
 | Read the Twitch token | **No** via HTTP. Only a local process that can read the file (below) |

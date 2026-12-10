@@ -15,3 +15,4 @@
 - Save screenshots in your worktree (untracked) or your scratchpad, nowhere else. Don't commit them.
 - Emulator testing: RetroArch + Mupen64Plus-Next runs in WSL via WSLg; force X11 (`env -u WAYLAND_DISPLAY`, `video_context_driver = "x"`). Setup scripts are in the TP-35 proof artifact. The core's memory is word-swapped: the N64 byte at `a` is at `a ^ 3` in READ/WRITE_CORE_MEMORY. If port 8813 is taken, serve on another port.
 - Docker here is Docker Engine inside WSL Ubuntu; Windows programs can reach container ports published on 127.0.0.1.
+- OoT3D (3DS) testing: Azahar 2127.1 runs in WSL from `~/tp83` (`run.sh`). Its RPC server (UDP 45987) reads/writes memory, presses buttons and takes screenshots. The recolor recipe, the scripts and the RPC quirks (writes to VRAM at `0x1F000000` are silently ignored) are in the TP-83 proof artifact `tp-83-experiment-live-tu-a8f1`. Addresses there are for the EUROPE build.

@@ -1,7 +1,8 @@
-"""Game outputs: RetroArch (UDP network commands) and Ship of Harkinian (Sail, TCP)."""
-import json, socket, threading, time
+"""Game outputs: RetroArch (UDP network commands), Ship of Harkinian (Sail, TCP) and Azahar (UDP RPC)."""
+import json, random, socket, struct, threading, time
 
 from .colors import TUNICS
+from .oot3d import OoT3DTunicWriter
 
 # NTSC-U 1.2, confirmed in emulation (TP-35): 3 bytes R,G,B per tunic, game uses the hex exactly.
 BASE = 0x800F8128
@@ -141,3 +142,97 @@ class Sail:
                 except OSError:
                     self._drop(c)
             time.sleep(self.interval)   # throttle; the next change is picked up with the latest values
+
+
+AZAHAR_PORT = 45987
+# Azahar's RPC protocol (src/core/rpc/packet.h): a little-endian header of four u32 (version, request id,
+# packet type, data size), then the data. Both memory requests start their data with u32 address, u32 size.
+AZAHAR_HEADER = struct.Struct('<IIII')
+AZAHAR_VERSION = 2
+AZAHAR_READ, AZAHAR_WRITE, AZAHAR_PROCESS_LIST = 1, 2, 3
+AZAHAR_MAX_DATA = 32 * 1024               # data bytes in one packet, either way
+AZAHAR_MAX_WRITE = AZAHAR_MAX_DATA - 8    # a write's data also holds the address and size
+AZAHAR_PROBE = 0x00100000                 # where every 3DS program's code starts; status() reads 4 bytes there
+
+
+class Azahar:
+    """Client of the Azahar (3DS emulator) RPC server: reads and writes the running game's virtual memory.
+
+    The server is off by default (Emulation > Configure > Debug > Enable RPC server)."""
+
+    def __init__(self, host='127.0.0.1', port=AZAHAR_PORT, timeout=0.4, tunics=None):
+        self.addr = (host, port)
+        self.timeout = timeout
+        self.tunics = tunics or OoT3DTunicWriter()
+
+    def _request(self, kind, data):
+        """Send one request, return the reply's data (empty = Azahar refused it) or None if nothing answered."""
+        rid = random.getrandbits(32)
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(self.addr)
+            s.send(AZAHAR_HEADER.pack(AZAHAR_VERSION, rid, kind, len(data)) + data)
+            end = time.monotonic() + self.timeout
+            while True:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return None
+                s.settimeout(left)
+                reply = s.recv(AZAHAR_HEADER.size + AZAHAR_MAX_DATA)
+                if len(reply) < AZAHAR_HEADER.size:
+                    continue
+                version, got_id, got_kind, size = AZAHAR_HEADER.unpack_from(reply)
+                body = reply[AZAHAR_HEADER.size:]
+                if (version, got_id, got_kind, size) == (AZAHAR_VERSION, rid, kind, len(body)):
+                    return body
+        except OSError:
+            return None
+        finally:
+            s.close()
+
+    def read_memory(self, addr, size):
+        """`size` bytes at guest address `addr`, or None if Azahar did not answer or refused."""
+        out = bytearray()
+        while len(out) < size:
+            n = min(size - len(out), AZAHAR_MAX_DATA)
+            body = self._request(AZAHAR_READ, struct.pack('<II', addr + len(out), n))
+            if body is None or len(body) != n:
+                return None
+            out += body
+        return bytes(out)
+
+    def write_memory(self, addr, data):
+        """Write `data` at guest address `addr`; True if Azahar answered every packet.
+
+        Azahar answers the same way when it ignores a write outside the game's memory regions,
+        so read the bytes back if you need to be sure."""
+        for i in range(0, len(data), AZAHAR_MAX_WRITE):
+            chunk = data[i:i + AZAHAR_MAX_WRITE]
+            if self._request(AZAHAR_WRITE, struct.pack('<II', addr + i, len(chunk)) + chunk) is None:
+                return False
+        return True
+
+    def title_ids(self):
+        """The title ids of the running programs (the game's among them), or None if Azahar did not answer."""
+        body = self._request(AZAHAR_PROCESS_LIST, struct.pack('<II', 0, 0x7FFFFFFF))
+        if body is None:
+            return None
+        # u32 count, then per process: u32 id, u64 title id, 8 bytes of name
+        count = struct.unpack_from('<I', body)[0] if len(body) >= 4 else 0
+        return [struct.unpack_from('<Q', body, 8 + i * 0x14)[0] for i in range(min(count, (len(body) - 4) // 0x14))]
+
+    def status(self):
+        """True if the RPC server answers a small memory read (it only runs while a game does)."""
+        return self.read_memory(AZAHAR_PROBE, 4) is not None
+
+    def game_status(self):
+        """Whether the running game can take colors: {'state': ..., 'message': ...} (see OoT3DTunicWriter)."""
+        return self.tunics.status(self)
+
+    def write_colors(self, colors):
+        """colors: {tunic: 'rrggbb'}. Raises NotSupported for a game other than OoT3D (Europe or USA)."""
+        self.tunics.write(self, colors)
+
+    def restore(self):
+        """The game's own tunic colors again."""
+        self.tunics.restore(self)

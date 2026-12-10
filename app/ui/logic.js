@@ -15,10 +15,12 @@
     var sail = parsePort(form.sail_port);
     if (sail === null) errors.sail_port = 'Enter a whole number from 0 to 65535 (0 = off).';
     else values.sail_port = sail;
-    var ra = String(form.retroarch).trim();
-    var m = /^([^:\s](?:[^:]*[^:\s])?):(\d+)$/.exec(ra);
-    if (!m || !(Number(m[2]) > 0 && Number(m[2]) <= 65535)) errors.retroarch = 'Enter host:port, like 127.0.0.1:55355.';
-    else values.retroarch = ra;
+    [['retroarch', 55355], ['azahar', 45987]].forEach(function (field) {
+      var key = field[0], text = String(form[key]).trim();
+      var m = /^([^:\s](?:[^:]*[^:\s])?):(\d+)$/.exec(text);
+      if (!m || !(Number(m[2]) > 0 && Number(m[2]) <= 65535)) errors[key] = 'Enter host:port, like 127.0.0.1:' + field[1] + '.';
+      else values[key] = text;
+    });
     return { values: values, errors: errors };
   }
 
@@ -29,6 +31,13 @@
       if (!status.sail) return view('bad', 'Sail is off', 'Set a Sail port other than 0 that is free, then restart Tunic Bridge.');
       if (status.soh) return view('ok', 'Ship of Harkinian connected', '');
       return view('wait', 'Waiting for Ship of Harkinian', 'In the game: Network > Sail > Enable.');
+    }
+    if (target === 'azahar') {
+      var game = status.azahar && status.azahar_game;
+      if (game && game.state === 'unsupported') return view('bad', 'Game not supported', game.message);
+      if (game && game.state === 'waiting') return view('wait', 'Waiting for Link', 'Load a save in Ocarina of Time 3D.');
+      if (status.azahar) return view('ok', 'Azahar connected', 'Ocarina of Time 3D, Europe or USA (Rev 1). After an area change the color comes back within a moment.');
+      return view('wait', 'Azahar not found', 'In Azahar: Emulation > Configure > Debug > Enable RPC server, then start the game.');
     }
     if (status.retroarch) return view('ok', 'RetroArch connected', status.info || '');
     return view('wait', 'RetroArch not found', 'Start the game and turn on Network Commands in RetroArch.');

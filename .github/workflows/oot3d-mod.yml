@@ -1,0 +1,36 @@
+# The built patches in mods/oot3d/patch/ are committed so players need no toolchain.
+# This rebuilds them and fails if they don't match the source.
+name: oot3d mod
+
+on:
+  pull_request:
+    paths: ['mods/oot3d/**', '.github/workflows/oot3d-mod.yml']
+  push:
+    branches: [main, 'feature/**']
+    paths: ['mods/oot3d/**', '.github/workflows/oot3d-mod.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  patches:
+    name: patches match source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Deleted first, so a committed patch the build no longer makes counts as a difference
+      - name: Rebuild the patches
+        run: |
+          rm -rf mods/oot3d/patch
+          mods/oot3d/build.sh
+      - name: Compare with the committed patches
+        run: |
+          # intent-to-add makes the diff show new, never-committed patches too
+          git add --intent-to-add mods/oot3d/patch
+          if ! git diff --exit-code --stat mods/oot3d/patch; then
+            echo "::error title=Stale OoT3D patch::mods/oot3d/patch does not match the source. Run mods/oot3d/build.sh and commit the result."
+            exit 1
+          fi

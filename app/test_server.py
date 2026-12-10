@@ -48,7 +48,7 @@ class ServerTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / 'settings.json'
         self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port(),
-                           retroarch='127.0.0.1:%d' % free_port())
+                           retroarch='127.0.0.1:%d' % free_port(), azahar='127.0.0.1:%d' % free_port())
         settings.save(self.config, self.path)
         self.auto = FakeAutostart()
         self.releases = []
@@ -68,7 +68,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn(b'<title>Tunic Bridge</title>', body)
         status = self.get_json('status')
-        self.assertEqual((status['bridge'], status['sail'], status['soh']), (True, True, False))
+        self.assertEqual((status['bridge'], status['sail'], status['soh'], status['azahar']), (True, True, False, False))
 
     def test_core_endpoints_still_work(self):
         self.assertEqual(request(self.url + 'colors?target=soh', {'kokiri': '#010203'})[0], 200)
@@ -85,6 +85,15 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get_json('state'), {'target': 'soh', 'colors': {'goron': '#aabbcc'}})
         self.bridge.core.restore('soh')
         self.assertEqual(self.get_json('state')['colors'], {})
+
+    def test_azahar_target(self):
+        # nothing listens on the test's Azahar port: the color is kept for when the game shows up
+        self.addCleanup(self.bridge.azahar.tunics.stop)
+        self.assertEqual(request(self.url + 'colors?target=azahar', {'kokiri': '#010203'})[0], 200)
+        self.assertEqual(self.get_json('state')['target'], 'azahar')
+        self.assertEqual(request(self.url + 'settings', {'game_target': 'azahar'})[0], 200)
+        code, body = request(self.url + 'settings', {'azahar': '127.0.0.1:1'})
+        self.assertEqual((code, json.loads(body)['restart_required']), (200, True))
 
     def test_get_settings(self):
         self.assertEqual(self.get_json('settings'),
