@@ -196,7 +196,7 @@ function remakeMaterial(m, mesh){
     else p.color.multiply(new THREE.Color().setRGB(0.95, 0.68, 0.45)); // the game's hair is a warmer gold
     p.roughness = 0.48; p.specularIntensity = 0.28; p.envMapIntensity = 0.7;
     p.anisotropy = m.map ? 0.75 : 0; // highlight across the strands (they run along uv.y); on the child's solid cards it glints white at edges
-    if (p.alphaTest) p.alphaToCoverage = true; // soft strand edges p.sheen = 0.2; p.sheenRoughness = 0.35; p.sheenColor.setRGB(0.8, 0.45, 0.12);
+    if (p.alphaTest) p.alphaToCoverage = true; // soft strand edges
   } else if (/Face|Skin|Hand/.test(n)){
     p.color.setRGB(1.0, 0.89, 0.87);
     p.userData.scatter = true; // soft subsurface look
@@ -409,7 +409,7 @@ function recolor3ds(m, hex){
     const img = m.map.image, c = document.createElement('canvas');
     c.width = img.width; c.height = img.height;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-    ud.src = x.getImageData(0, 0, c.width, c.height); ud.cv = c; ud.cx = x;
+    ud.src = x.getImageData(0, 0, c.width, c.height); ud.cx = x;
     const old = m.map; m.map = new THREE.CanvasTexture(c);
     m.map.flipY = old.flipY; m.map.colorSpace = old.colorSpace; m.map.wrapS = old.wrapS; m.map.wrapT = old.wrapT;
     m.map.anisotropy = old.anisotropy; m.color.set(0xffffff);

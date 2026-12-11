@@ -10,6 +10,7 @@
 
 ## Project notes
 - Run the app: `python -m http.server 8813` from the repo root (or `Start.bat` on Windows), then open `http://localhost:8813/index.html?mode=3d`. Add `&focus=child` or `&focus=adult` to frame one model. A server is required (ES modules).
+- In WSL there is no `python` command, only `python3`: run tests with `python3 -m unittest discover` (and the server with `python3 -m http.server`).
 - The models are embedded twice and must stay in sync: the files `object_link_*.glb` and the `CHILD_GLB_B64` / `ADULT_GLB_B64` constants in `app3d.js`. Change both together.
 - `TUNIC_MATS` in `app3d.js` lists exactly which materials the picker tints (tunic + hat only). Hair, collar, belt, boots and skin keep their colors; don't add them.
 - Save screenshots in your worktree (untracked) or your scratchpad, nowhere else. Don't commit them.

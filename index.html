@@ -6,12 +6,10 @@
 <title>Tunic Tuner — Ocarina of Time Tunic Colors</title>
 <style>
   :root{
-    --tunic:#3b9b24;
     --bg1:#0d130c; --bg2:#070a06;
     --card:#121a10; --card2:#0e150c;
     --gold:#d3b25a; --gold-dim:#8a7434;
     --ink:#e8e2cf; --muted:#9aa08c; --line:#2a3524;
-    --chip-w:#f2f2f2;
     color-scheme:dark;
   }
   *{box-sizing:border-box}
@@ -144,7 +142,6 @@
   .xrow .chip{width:34px;height:26px;border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.55) inset,0 0 0 1px var(--line)}
   .xrow .lab{font-size:13px;width:90px}
   .xrow code{font-family:Consolas,monospace;font-size:15px;color:var(--ink);min-width:72px}
-  .xh3{margin:18px 0 6px;font-size:15px}.xh3 span{color:var(--muted,#8a9);font-weight:400;font-size:12px}
   .xjson{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0b110a;font:12.5px/1.45 Consolas,monospace;color:var(--ink);overflow-x:auto;white-space:pre}
   .xhelp{font-size:12.5px;line-height:1.6;color:var(--muted);margin:14px 0 0}
   .xhelp summary{cursor:pointer;color:var(--gold);padding:7px 0}
@@ -291,7 +288,7 @@
     <div class="applyrow" id="gamerow"><span class="verlabel" id="gamelabel">Game</span>
       <div class="verseg" role="group" aria-labelledby="gamelabel" id="gameseg">
         <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
-        <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
+        <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time (N64)">RetroArch / emulator</button>
         <button type="button" class="modebtn" data-game="pj64" aria-pressed="false" title="Project64 4.x, Ocarina of Time NTSC-U 1.2">Project64</button>
         <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
         <button type="button" class="modebtn" data-game="azahar" aria-pressed="false" title="Azahar 3DS emulator, Ocarina of Time 3D (Europe or USA Rev 1)">Azahar (3DS)</button>
@@ -312,7 +309,7 @@
     <details class="xhelp">
       <summary>How to set it up</summary>
       <ol>
-        <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
+        <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start OoT with Mupen64Plus-Next. See the <a href="https://github.com/tjx62/tunic-picker#supported-n64-builds" target="_blank" rel="noopener noreferrer">supported NTSC, PAL and GameCube builds</a>.</li>
         <li data-g="pj64">Start Ocarina of Time (<b>U V1.2</b>) in <b>Project64 4.x</b>, open <b>Debugger &rarr; Scripts</b> and run <code>tunic-bridge.js</code>. Unticking Live puts the vanilla colors back.</li>
         <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). Unticking Live puts the vanilla colors back.</li>
         <li data-g="azahar">In Azahar, with no game running, turn on <b>Emulation &rarr; Configure &rarr; Debug &rarr; Enable RPC server</b>, then start Ocarina of Time 3D (<b>Europe</b> or <b>USA Rev 1</b>) and load a save. Unticking Live puts the game's own colors back. The RPC server has no password and is open to your whole network, so only use it on a network you trust.</li>
@@ -873,10 +870,21 @@
         if(j.sail===false){ last=null; say('Bridge has no Sail port (43384 busy?)','bad'); }
         else if(j.soh){ say('Connected to Ship of Harkinian','ok'); if(last!==body()) send(); }
         else { last=null; say('Waiting for SoH (Network > Sail > Enable)','bad'); }
-      } else if(j.retroarch){ say('Connected','ok'); if(last!==body()) send(); }
-      else { last=null; say('RetroArch not found (network commands on? game running?)','bad'); }
+      } else retroarchStatus(j);
     }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start tools/live_bridge.py)','bad',true); } })
     .then(function(){ if(on.checked) pollT=setTimeout(poll,tgt.value==='soh'?1000:2000); });
+  }
+  /* /status: retroarch = RetroArch answers; retroarch_game.state = ready (message names the build) |
+     unsupported | waiting (no game) | no_answer. An older bridge sends no retroarch_game. */
+  function retroarchStatus(j){
+    var game=j.retroarch&&j.retroarch_game, state=game&&game.state;
+    if(!j.retroarch){ last=null; say('RetroArch not found (network commands on? game running?)','bad'); }
+    else if(state==='unsupported'){ last=null; say('RetroArch: '+game.message,'bad'); }
+    else if(state==='waiting'){ last=null; say('RetroArch connected, no game yet (start Ocarina of Time)','bad'); }
+    else {
+      say(state==='ready'?'RetroArch connected: '+game.message.replace('Ocarina of Time','OoT'):'Connected','ok');
+      if(last!==body()) send();
+    }
   }
   /* /status: azahar = Azahar answers; azahar_game.state = ready | waiting (no save loaded, or an area is
      loading: the bridge paints as soon as Link is there) | unsupported | offline */

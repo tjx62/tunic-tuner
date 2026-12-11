@@ -11,7 +11,7 @@
     label.appendChild(box); label.appendChild(document.createTextNode(' ' + k[1]));
     $('chatKinds').appendChild(label);
   });
-  var config = null, saver = null, logKey = '', fades = {};
+  var saver = null, logKey = '', fades = {};
   var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute'];
   var PATHS = { login: '/twitch/login', cancel: '/twitch/logout', logout: '/twitch/logout',
                 connect: '/twitch/connect', disconnect: '/twitch/disconnect' };
@@ -56,7 +56,6 @@
 
   /* what the user is changing or still typing in is left alone */
   function paintConfig(c) {
-    config = c;
     enabled.disabled = false;
     var busy = function (field) { return saver.isDirty(field); };
     if (!busy('enabled')) enabled.checked = c.enabled;
@@ -149,7 +148,7 @@
   function restart() {
     run++; clearTimeout(timer);
     if (saver) saver.stop();
-    config = null; logKey = ''; saver = newSaver();
+    logKey = ''; saver = newSaver();
     enabled.disabled = true;
     [].forEach.call(form.elements, function (input) { input.disabled = true; });
     C.FIELDS.forEach(function (f) { fieldState(f, null); });

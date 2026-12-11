@@ -1,4 +1,4 @@
-// node tools/test_picker_link.cjs  — the picker's live panel: the app download link, and the Azahar and Project64 targets.
+// node tools/test_picker_link.cjs  — the picker's live panel: the app download link, and the Azahar, Project64 and RetroArch targets.
 // Runs index.html's own "Live update" script against a fake page and a fake fetch.
 const assert = require('assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -65,6 +65,8 @@ function page(reply, target) {
   console.log('ok: picker Azahar target');
   await pj64();
   console.log('ok: picker Project64 target');
+  await retroarch();
+  console.log('ok: picker RetroArch status');
 })().catch((e) => { console.error(e); process.exit(1); });
 
 async function pj64() {
@@ -172,4 +174,30 @@ async function azahar() {
   ra.state.posts.length = 0;
   await ra.tick(false);
   assert.deepStrictEqual(ra.state.posts, []);
+}
+
+async function retroarch() {
+  const game = (state, message) => ({ bridge: true, retroarch: true, retroarch_game: { state, message } });
+  const unsupported = 'unsupported game version: PAL 1.0, whose tunic color address is not known.';
+  const p = page(game('unsupported', unsupported), 'retroarch');
+  const status = () => p.els.liveStatus.textContent;
+  await p.tick(true);
+  assert.strictEqual(status(), 'RetroArch: ' + unsupported);
+  assert.strictEqual(p.els.liveStatus.className, 'bad');
+  assert.deepStrictEqual(p.state.posts, [], 'nothing sent to an unsupported game');
+  p.state.reply = game('waiting');
+  await p.poll();
+  assert.strictEqual(status(), 'RetroArch connected, no game yet (start Ocarina of Time)');
+  assert.deepStrictEqual(p.state.posts, []);
+  p.state.reply = game('ready', 'Ocarina of Time NTSC 1.2');
+  await p.poll();
+  assert.strictEqual(status(), 'RetroArch connected: OoT NTSC 1.2');
+  assert.strictEqual(p.els.liveStatus.className, 'ok');
+  assert.deepStrictEqual(p.state.posts, ['/colors?target=retroarch']);
+  p.state.reply = { bridge: true, retroarch: true };   // an older bridge
+  await p.poll();
+  assert.strictEqual(status(), 'Connected');
+  p.state.reply = { bridge: true, retroarch: false };
+  await p.poll();
+  assert.strictEqual(status(), 'RetroArch not found (network commands on? game running?)');
 }

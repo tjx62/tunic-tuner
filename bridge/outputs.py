@@ -2,16 +2,18 @@
 and Azahar (UDP RPC)."""
 import json, random, socket, struct, threading, time
 
+from . import n64_versions
 from .colors import TUNICS, VANILLA
-from .oot3d import OoT3DTunicWriter
+from .oot3d import NotSupported, OoT3DTunicWriter
 
-# NTSC-U 1.2, confirmed in emulation (TP-35): 3 bytes R,G,B per tunic, game uses the hex exactly.
-BASE = 0x800F8128
+# NTSC-U 1.2's tunic colors, confirmed in emulation (TP-35). Every build's address: n64_versions.py.
+BASE = n64_versions.BY_ID['ntsc-1.2'].tunics
 
 
 class RetroArch:
     def __init__(self, host, port):
         self.addr = (host, port)
+        self.build = None    # the n64_versions.Build seen last, looked for first next time
 
     def _sock(self, wait):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -33,15 +35,37 @@ class RetroArch:
         r = self.command('GET_STATUS')
         return r if r and r.startswith('GET_STATUS') else None
 
+    def read_memory(self, addr, size):
+        """`size` bytes of N64 memory at `addr` (both multiples of 4), b'' if RetroArch could not read there,
+        or None if it did not answer. Mupen64Plus-Next memory is word-swapped: N64 byte a lives at a ^ 3."""
+        reply = self.command('READ_CORE_MEMORY %x %d' % (addr, size))
+        if reply is None:
+            return None
+        parts = reply.split()      # READ_CORE_MEMORY <address> <byte>... , or ... -1 <reason>
+        try:
+            if parts[0] != 'READ_CORE_MEMORY' or int(parts[1], 16) != addr or len(parts) != size + 2:
+                return b''
+            raw = bytes(int(p, 16) for p in parts[2:])
+        except (ValueError, IndexError):
+            return b''
+        return bytes(raw[i ^ 3] for i in range(size))
+
+    def game_status(self):
+        """The running game as an n64_versions.Game. Asks every time, so a changed game is noticed."""
+        game = n64_versions.detect(self.read_memory, self.build)
+        self.build = game.build
+        return game
+
     def write_colors(self, colors):
-        """colors: {tunic: 'rrggbb'}. Mupen64Plus-Next memory is word-swapped: N64 byte a lives at a ^ 3."""
+        """colors: {tunic: 'rrggbb'}. Raises NotSupported, writing nothing, unless the running game is a build
+        whose tunic color address is known. N64 byte a is written at a ^ 3."""
+        game = self.game_status()
+        if game.state != 'ready':
+            raise NotSupported(game.message)
         s = self._sock(0.05)
         try:
-            for name, h in colors.items():
-                base = BASE + TUNICS.index(name) * 3
-                for i in range(3):
-                    byte = int(h[i * 2:i * 2 + 2], 16)
-                    s.sendto(('WRITE_CORE_MEMORY %x %02X' % ((base + i) ^ 3, byte)).encode(), self.addr)
+            for addr, byte in n64_versions.addresses(game.build, colors):
+                s.sendto(('WRITE_CORE_MEMORY %x %02X' % (addr ^ 3, byte)).encode(), self.addr)
         finally:
             s.close()
 

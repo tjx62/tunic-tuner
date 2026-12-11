@@ -1,7 +1,9 @@
 """The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
 
   GET  /status, GET /state, POST /colors?target=retroarch|soh|azahar|pj64, POST /restore?target=soh|azahar|pj64
-  (target=azahar answers 501 when Azahar runs a game other than Ocarina of Time 3D, Europe or USA)
+  (target=azahar answers 501 when Azahar runs a game other than Ocarina of Time 3D, Europe or USA;
+   target=retroarch answers 501, writing nothing, unless it runs a known Ocarina of Time build: n64_versions.py.
+   /status tells which, in retroarch_game: {state: ready|unsupported|waiting|no_answer, version, message})
   With a TwitchService:
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
 """
@@ -125,7 +127,10 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
                 return self._send(200, {'target': s['target'], 'colors': {k: '#' + v for k, v in s['colors'].items()}})
             info = ra.status()
             running = bool(azahar and azahar.status())
+            game = ra.game_status() if info is not None else None
             self._send(200, {'bridge': True, 'retroarch': info is not None, 'info': info,
+                             'retroarch_game': game and {'state': game.state, 'message': game.message,
+                                                         'version': game.build and game.build.id},
                              'soh': bool(sail and sail.connected()), 'sail': sail is not None,
                              'azahar': running, 'azahar_game': azahar.game_status() if running else None,
                              'pj64': bool(pj64 and pj64.connected())})

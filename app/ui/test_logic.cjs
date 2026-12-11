@@ -33,6 +33,19 @@ assert.strictEqual(U.gameStatus('pj64', s({ pj64: true })).text, 'Project64 conn
 assert.ok(U.gameStatus('pj64', s({})).hint.includes('tunic-bridge.js'));
 assert.ok(require('fs').readFileSync(__dirname + '/index.html', 'utf8').includes('data-target="pj64"'));
 
+// RetroArch: the detected build, or why nothing is written
+const ra = (game) => U.gameStatus('retroarch', s({ retroarch: true, info: 'GET_STATUS PLAYING x', retroarch_game: game }));
+assert.deepStrictEqual(ra({ state: 'ready', version: 'ntsc-1.2', message: 'Ocarina of Time NTSC 1.2' }),
+  { level: 'ok', text: 'RetroArch connected: OoT NTSC 1.2', hint: 'GET_STATUS PLAYING x' });
+assert.deepStrictEqual(ra({ state: 'unsupported', version: 'pal-1.0',
+  message: 'unsupported game version: PAL 1.0, whose tunic color address is not known.' }),
+  { level: 'bad', text: 'Unsupported game version', hint: 'PAL 1.0, whose tunic color address is not known.' });
+assert.strictEqual(ra({ state: 'unsupported', message: 'unsupported game version: this is not a build' }).hint, 'This is not a build');
+assert.deepStrictEqual(ra({ state: 'waiting', message: 'unsupported game version: no game memory to read' }),
+  { level: 'wait', text: 'RetroArch connected, no game yet', hint: 'Start Ocarina of Time in RetroArch.' });
+assert.strictEqual(ra({ state: 'no_answer' }).text, 'RetroArch connected');   // one lost reply is not a verdict
+assert.strictEqual(ra(null).text, 'RetroArch connected');                     // an older bridge
+
 assert.strictEqual(level('azahar', s({ azahar: false, retroarch: true })), 'wait');
 assert.strictEqual(level('azahar', s({ azahar: true })), 'ok');
 assert.ok(U.gameStatus('azahar', s({ azahar: true })).hint.includes('Europe or USA (Rev 1)'));

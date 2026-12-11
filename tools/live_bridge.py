@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tunic Tuner live bridge: browser (HTTP, localhost) -> RetroArch network commands (UDP 55355).
 
-Writes the three tunic colors of Ocarina of Time NTSC-U 1.2 into the running game
-(RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY. Python 3 standard library only.
+Writes the three tunic colors of Ocarina of Time into the running game
+(RetroArch + Mupen64Plus-Next) with WRITE_CORE_MEMORY, after detecting a supported NTSC, PAL or GameCube
+build from bridge/n64_versions.py. Python 3 standard library only.
 
   python tools/live_bridge.py                      # listens on 127.0.0.1:8814, RetroArch on 127.0.0.1:55355
   python tools/live_bridge.py --retroarch 172.20.0.1:55355 --port 8814
@@ -21,9 +22,11 @@ mods/project64/tunic-bridge.js, run inside Project64 (Debugger > Scripts), is a 
 writes the colors into Ocarina of Time NTSC-U 1.2. Lines like `set kokiri d01818` (see bridge/outputs.py, Pj64).
 
 HTTP API (CORS only for pages served from localhost / 127.0.0.1):
-  GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "pj64": true|false, "info": "GET_STATUS PLAYING ..."}
+  GET  /status   -> {"bridge": true, "retroarch": true|false, "soh": true|false, "azahar": true|false, "pj64": true|false, "info": "GET_STATUS PLAYING ...",
+                    "retroarch_game": {"state": "ready"|"unsupported"|"waiting"|"no_answer", "version": "ntsc-1.2", "message": ...}}
   POST /colors   -> body {"kokiri":"#rrggbb","goron":"#rrggbb","zora":"#rrggbb"}  (any subset)
-                    ?target=retroarch (default), ?target=soh, ?target=pj64 or ?target=azahar (501: not OoT3D Europe or USA)
+                    ?target=retroarch (default), ?target=soh, ?target=pj64 or ?target=azahar
+                    (501: retroarch, unsupported game version; azahar, not OoT3D Europe or USA)
   POST /restore?target=soh|azahar|pj64 -> the game's own tunic colors again
   GET  /state    -> {"target": "retroarch"|"soh"|"azahar"|"pj64"|null, "colors": {"kokiri": "#rrggbb", ...}}  (last colors applied)
 
