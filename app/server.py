@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import bridge
-from app import autostart, settings
+from app import settings
 from app.logbuffer import LogBuffer
 from app.update import UpdateChecker
 

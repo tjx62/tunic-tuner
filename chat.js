@@ -62,7 +62,6 @@
 
   /* what the user is changing or still typing in is left alone */
   function paintConfig(c) {
-    config = c;
     enabled.disabled = false;
     var busy = function (field) { return saver.isDirty(field); };
     if (!busy('enabled')) enabled.checked = c.enabled;
@@ -161,7 +160,7 @@
   function restart() {
     run++; clearTimeout(timer);
     if (saver) saver.stop();
-    config = null; logKey = ''; saver = newSaver();
+    logKey = ''; saver = newSaver();
     enabled.disabled = true;
     [].forEach.call(form.elements, function (input) { input.disabled = true; });
     C.FIELDS.forEach(function (f) { fieldState(f, null); });

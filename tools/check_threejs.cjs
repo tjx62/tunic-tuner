@@ -21,7 +21,7 @@ function request(method, host, urlPath, headers, body) {
         if (res.statusCode < 200 || res.statusCode >= 300) {
           return reject(new Error(`${host}${urlPath} answered HTTP ${res.statusCode}: ${data.slice(0, 200)}`));
         }
-        try { resolve(JSON.parse(data)); } catch (e) { reject(new Error(`${host}${urlPath} sent invalid JSON`)); }
+        try { resolve(JSON.parse(data)); } catch { reject(new Error(`${host}${urlPath} sent invalid JSON`)); }
       });
     });
     req.on('timeout', () => req.destroy(new Error('timed out')));

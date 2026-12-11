@@ -41,7 +41,7 @@ function readGlb(f) {
 const COMP = { 5121: [Uint8Array, 1, 255], 5123: [Uint16Array, 2, 65535], 5125: [Uint32Array, 4, 1], 5126: [Float32Array, 4, 1] };
 const NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 function acc(g, i) {
-  const a = g.j.accessors[i], v = g.j.bufferViews[a.bufferView], [T, size, max] = COMP[a.componentType], n = NUM[a.type];
+  const a = g.j.accessors[i], v = g.j.bufferViews[a.bufferView], [, size, max] = COMP[a.componentType], n = NUM[a.type];
   const stride = v.byteStride || size * n, base = (v.byteOffset || 0) + (a.byteOffset || 0);
   const out = new Float64Array(a.count * n);
   for (let e = 0; e < a.count; e++) for (let c = 0; c < n; c++) {
