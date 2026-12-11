@@ -1,7 +1,7 @@
 /* The picker's look (colors, fonts, panels from the root index.html). */
 :root{
   --bg1:#0d130c; --bg2:#070a06; --card:#121a10; --card2:#0e150c; --field:#0b110a;
-  --gold:#d3b25a; --gold-dim:#8a7434; --ink:#e8e2cf; --muted:#9aa08c; --line:#2a3524;
+  --gold:#d3b25a; --ink:#e8e2cf; --muted:#9aa08c; --line:#2a3524;
   --ok:#5fd16a; --wait:#e0a040; --bad:#e8675a;
 }
 *{box-sizing:border-box}
