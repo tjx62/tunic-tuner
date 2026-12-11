@@ -5,6 +5,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live_bridge as lb
 
 
+def read_reply(command):
+    """The memory of a running NTSC 1.2 game (word-swapped): its build strings, zeroes elsewhere."""
+    _, a, n = command.split()
+    memory = {(0x80006D30 + i) ^ 3: b for i, b in enumerate(b'zelda@srd44\x0098-11-12 18:17:03')}
+    return ('READ_CORE_MEMORY %s %s' % (a, ' '.join('%02x' % memory.get(int(a, 16) + i, 0) for i in range(int(n))))).encode()
+
+
 class Fake(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
@@ -16,6 +23,9 @@ class Fake(threading.Thread):
             except OSError: return
             t = d.decode(); self.got.append(t)
             if t == 'GET_STATUS' and self.status: self.s.sendto(b'GET_STATUS PLAYING Mupen64Plus-Next,oot', a)
+            if t.startswith('READ_CORE_MEMORY'): self.s.sendto(read_reply(t), a)
+    def writes(self):
+        return [t for t in self.got if t.startswith('WRITE')]
 
 
 class FakeSail:
@@ -228,7 +238,7 @@ class AzaharTests(unittest.TestCase):
         self.assertEqual(self.req('/restore?target=azahar', {})[0], 200)
         self.assertEqual(self.req('/state')[1]['colors'], {})
         self.assertEqual(self.req('/restore?target=retroarch', {})[0], 400)
-        self.assertEqual(self.ra.got.count('GET_STATUS'), len(self.ra.got))          # nothing went to RetroArch
+        self.assertEqual(self.ra.writes(), [])                                       # nothing went to RetroArch
 
     def test_another_game_is_not_supported(self):
         self.fake.title = 0x0004000000033400          # the Japanese build
@@ -288,15 +298,15 @@ class T(unittest.TestCase):
         for n, hx in (('kokiri', '12ab34'), ('goron', 'ff00ff'), ('zora', '00ffc0')):
             for i in range(3): want[(lb.BASE + lb.TUNICS.index(n) * 3 + i) ^ 3] = int(hx[i*2:i*2+2], 16)
         got = {}
-        for t in self.fake.got:
-            p = t.split(); self.assertEqual(p[0], 'WRITE_CORE_MEMORY'); got[int(p[1], 16)] = int(p[2], 16)
+        for t in self.fake.writes():
+            p = t.split(); got[int(p[1], 16)] = int(p[2], 16)
         self.assertEqual(got, want)
         self.assertEqual(lb.BASE, 0x800F8128)
 
     def test_subset_and_rejects(self):
         self.fake.got.clear()
         self.assertEqual(self.req('/colors', {'goron': '#010203'})[0], 200)
-        import time; time.sleep(0.2); self.assertEqual(len(self.fake.got), 3)
+        import time; time.sleep(0.2); self.assertEqual(len(self.fake.writes()), 3)
         for bad in ({'kokiri': 'zz'}, {'kokiri': '#12345'}, {'mario': '#ffffff'}, {'kokiri': 5}):
             self.assertEqual(self.req('/colors', bad)[0], 400, bad)
         self.assertEqual(self.req('/nope')[0], 404)

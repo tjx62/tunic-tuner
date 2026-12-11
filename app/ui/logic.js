@@ -39,9 +39,20 @@
       if (status.azahar) return view('ok', 'Azahar connected', 'Ocarina of Time 3D, Europe or USA (Rev 1). After an area change the color comes back within a moment.');
       return view('wait', 'Azahar not found', 'In Azahar: Emulation > Configure > Debug > Enable RPC server, then start the game.');
     }
-    if (status.retroarch) return view('ok', 'RetroArch connected', status.info || '');
-    return view('wait', 'RetroArch not found', 'Start the game and turn on Network Commands in RetroArch.');
+    if (!status.retroarch) return view('wait', 'RetroArch not found', 'Start the game and turn on Network Commands in RetroArch.');
+    return retroarchStatus(status);
   }
+
+  /* retroarch_game: which build the bridge found in memory (absent from an older bridge). */
+  function retroarchStatus(status) {
+    var game = status.retroarch_game, state = game && game.state;
+    if (state === 'ready') return view('ok', 'RetroArch connected: ' + game.message.replace('Ocarina of Time', 'OoT'), status.info || '');
+    if (state === 'unsupported') return view('bad', 'Unsupported game version', sentence(game.message.replace(/^unsupported game version: /, '')));
+    if (state === 'waiting') return view('wait', 'RetroArch connected, no game yet', 'Start Ocarina of Time in RetroArch.');
+    return view('ok', 'RetroArch connected', status.info || '');
+  }
+
+  function sentence(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
 
   /* link: {origin, seen_ago} from GET /log, or null when unknown. */
   function linkStatus(link) {

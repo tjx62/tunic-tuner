@@ -288,7 +288,7 @@
     <div class="applyrow" id="gamerow"><span class="verlabel" id="gamelabel">Game</span>
       <div class="verseg" role="group" aria-labelledby="gamelabel" id="gameseg">
         <button type="button" class="modebtn" data-game="soh" aria-pressed="false">Ship of Harkinian</button>
-        <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time NTSC-U 1.2">RetroArch / emulator</button>
+        <button type="button" class="modebtn" data-game="ra" aria-pressed="false" title="RetroArch / emulator, Ocarina of Time (N64)">RetroArch / emulator</button>
         <button type="button" class="modebtn" data-game="rando" aria-pressed="false">OoT Randomizer</button>
         <button type="button" class="modebtn" data-game="azahar" aria-pressed="false" title="Azahar 3DS emulator, Ocarina of Time 3D (Europe or USA Rev 1)">Azahar (3DS)</button>
         <button type="button" class="modebtn" data-game="rando3ds" aria-pressed="false">OoT3D Randomizer</button>
@@ -308,7 +308,7 @@
     <details class="xhelp">
       <summary>How to set it up</summary>
       <ol>
-        <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start the game (Mupen64Plus-Next, OoT <b>U V1.2</b>).</li>
+        <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start OoT with Mupen64Plus-Next. See the <a href="https://github.com/tjx62/tunic-picker#supported-n64-builds" target="_blank" rel="noopener noreferrer">supported NTSC, PAL and GameCube builds</a>.</li>
         <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). Unticking Live puts the vanilla colors back.</li>
         <li data-g="azahar">In Azahar, with no game running, turn on <b>Emulation &rarr; Configure &rarr; Debug &rarr; Enable RPC server</b>, then start Ocarina of Time 3D (<b>Europe</b> or <b>USA Rev 1</b>) and load a save. Unticking Live puts the game's own colors back. The RPC server has no password and is open to your whole network, so only use it on a network you trust.</li>
         <li>Start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
@@ -866,10 +866,21 @@
         if(j.sail===false){ last=null; say('Bridge has no Sail port (43384 busy?)','bad'); }
         else if(j.soh){ say('Connected to Ship of Harkinian','ok'); if(last!==body()) send(); }
         else { last=null; say('Waiting for SoH (Network > Sail > Enable)','bad'); }
-      } else if(j.retroarch){ say('Connected','ok'); if(last!==body()) send(); }
-      else { last=null; say('RetroArch not found (network commands on? game running?)','bad'); }
+      } else retroarchStatus(j);
     }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start tools/live_bridge.py)','bad',true); } })
     .then(function(){ if(on.checked) pollT=setTimeout(poll,tgt.value==='soh'?1000:2000); });
+  }
+  /* /status: retroarch = RetroArch answers; retroarch_game.state = ready (message names the build) |
+     unsupported | waiting (no game) | no_answer. An older bridge sends no retroarch_game. */
+  function retroarchStatus(j){
+    var game=j.retroarch&&j.retroarch_game, state=game&&game.state;
+    if(!j.retroarch){ last=null; say('RetroArch not found (network commands on? game running?)','bad'); }
+    else if(state==='unsupported'){ last=null; say('RetroArch: '+game.message,'bad'); }
+    else if(state==='waiting'){ last=null; say('RetroArch connected, no game yet (start Ocarina of Time)','bad'); }
+    else {
+      say(state==='ready'?'RetroArch connected: '+game.message.replace('Ocarina of Time','OoT'):'Connected','ok');
+      if(last!==body()) send();
+    }
   }
   /* /status: azahar = Azahar answers; azahar_game.state = ready | waiting (no save loaded, or an area is
      loading: the bridge paints as soon as Link is there) | unsupported | offline */
