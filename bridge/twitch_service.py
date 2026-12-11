@@ -2,6 +2,7 @@
 import json, os, sys, threading, time
 
 from .chat_rules import ChatRules, Config, ConfigError, Message
+from .n64_versions import ORIGINAL_COLORS
 from .replies import ReplyGate, compose, refusal_key
 from .stream_tips import StreamElementsTips, TipTokenStore
 from .twitch_auth import (BITS_SCOPE, CLIENT_ID, REDEMPTIONS_SCOPE, AuthError, TokenStore, TwitchAuth,
@@ -9,9 +10,9 @@ from .twitch_auth import (BITS_SCOPE, CLIENT_ID, REDEMPTIONS_SCOPE, AuthError, T
 from .twitch_chat import TwitchChat
 from .twitch_eventsub import CHEER, NEEDS, REDEMPTION, TwitchEventSub
 
-# The game's own NTSC-U 1.2 tunic colors: RetroArch has no "restore", so reset writes these.
 SIGN_IN_AGAIN = 'Sign in again to let the bridge reply in chat'
-VANILLA = {'kokiri': '1e691b', 'goron': '641400', 'zora': '003c64'}
+# The game's own tunic colors: RetroArch has no "restore", so reset writes these.
+VANILLA = ORIGINAL_COLORS
 ANONYMOUS = 'anonymous'   # every anonymous cheer counts as this one viewer, and gets no reply
 
 
@@ -92,7 +93,7 @@ class TwitchService:
         """The game colors go to now: the last one used if still there, else whichever answers. None = no game."""
         core = self.core
         reachable = {'soh': lambda: bool(core.sail and core.sail.connected()),
-                     'retroarch': lambda: core.ra.status() is not None,
+                     'retroarch': lambda: core.ra.status() is not None and core.ra.game_status().state == 'ready',
                      'azahar': lambda: bool(core.azahar) and core.azahar.game_status()['state'] in ('ready', 'waiting')}
         last = core.state.snapshot()['target']
         for target in sorted(reachable, key=lambda t: t != last):   # stable: soh first when there is no last

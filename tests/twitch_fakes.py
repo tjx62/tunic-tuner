@@ -2,6 +2,7 @@
 EventSub WebSocket servers."""
 import base64, hashlib, json, queue, socket, struct, time
 
+from bridge.n64_versions import Game as Running
 from bridge.twitch_auth import CLIENT_ID, DEVICE_URL, TOKEN_URL, VALIDATE_URL
 from bridge.twitch_eventsub import GUID, SUBSCRIBE_URL
 
@@ -237,6 +238,7 @@ class Game:
         self.calls, self.soh, self.retroarch = [], soh, retroarch
     def connected(self): return self.soh
     def status(self): return 'GET_STATUS PLAYING' if self.retroarch else None
+    def game_status(self): return Running('ready', None, '')
     def set(self, c): self.calls.append(('soh', c))
     def restore(self): self.calls.append(('soh restore',))
     def write_colors(self, c): self.calls.append(('retroarch', c))

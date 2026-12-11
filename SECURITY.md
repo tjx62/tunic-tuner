@@ -12,8 +12,8 @@ Tunic Tuner has no cloud service. Everything that listens is on your own machine
 |---|---|---|
 | Bridge HTTP API (`tools/live_bridge.py`) | `127.0.0.1:8814` (`--bind` can change it) | `tools/live_bridge.py:67`, `bridge/http_api.py` |
 | Desktop app (`app/`): the same API plus a settings page | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
-| Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py:66-69` |
-| RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py:11-17` |
+| Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py:89-92` |
+| RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py:11-18` |
 | Azahar RPC server (the bridge is the client) | Azahar itself listens on **all interfaces**, UDP `45987`, no password; off by default | `bridge/outputs.py`, `class Azahar` |
 
 Docker's `8812` only serves the static page. It holds no secret and has no write API.
