@@ -113,7 +113,11 @@ globalThis.TunicChat = (function () {
       bits_enabled: !!c.bits_enabled,
       bits_min: c.bits_min === undefined ? '' : String(c.bits_min),
       tips_enabled: !!c.tips_enabled,
-      tips_min: c.tips_min === undefined ? '' : String(c.tips_min)
+      tips_min: c.tips_min === undefined ? '' : String(c.tips_min),
+      hype_train_rainbow: !!c.hype_train_rainbow,
+      hype_train_speed: c.hype_train_speed === undefined ? '' : String(c.hype_train_speed),
+      hype_train_offset: c.hype_train_offset === undefined ? '' : String(c.hype_train_offset),
+      hype_train_during: c.hype_train_during === 'ignore' ? 'ignore' : 'after'
     };
   }
 
@@ -121,7 +125,11 @@ globalThis.TunicChat = (function () {
   /* one saveable setting each: a control, or a group of checkboxes that is one setting */
   var FIELDS = ['enabled', 'prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'tunics', 'mods_only',
                 'block_dark', 'reply_on_errors', 'reply_on_success', 'kinds',
-                'redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min'];
+                'redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min',
+                'hype_train_rainbow', 'hype_train_speed', 'hype_train_offset', 'hype_train_during'];
+  var HYPE_FIELDS = ['hype_train_rainbow', 'hype_train_speed', 'hype_train_offset', 'hype_train_during'];
+  /* the bridge's limits (chat_rules.py) */
+  var HYPE_RANGE = { hype_train_speed: [0.05, 1.5, 'Must be a number from 0.05 to 1.5.'], hype_train_offset: [0, 360, 'Must be a number from 0 to 360.'] };
   var EVENT_FIELDS = ['redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min'];
 
   /* "one, two\nthree" -> ['one', 'two', 'three'] */
@@ -143,6 +151,10 @@ globalThis.TunicChat = (function () {
       var tip = Number(String(form.tips_min).trim());
       return isFinite(tip) && tip > 0 ? null : 'Must be a number above 0.';
     }
+    if (field in HYPE_RANGE) {
+      var r = HYPE_RANGE[field], raw0 = String(form[field]).trim(), h = Number(raw0);
+      return raw0 && isFinite(h) && h >= r[0] && h <= r[1] ? null : r[2];
+    }
     if (!(field in NUMBERS)) return null;
     var whole = NUMBERS[field];
     var raw = String(form[field]).trim(), n = Number(raw);
@@ -162,6 +174,12 @@ globalThis.TunicChat = (function () {
       else if (f === 'enabled' || f === 'mods_only') c[f] = !!form[f];
       else if (f === 'tunics') c.allowed_tunics = TUNICS.filter(function (t) { return form.tunics[t]; });
       else if (f === 'block_dark') c.min_luminance = form.block_dark ? (base.min_luminance > 0 ? base.min_luminance : DARK) : 0;
+      else if (HYPE_FIELDS.indexOf(f) >= 0) {
+        if (!(f in base)) return;   /* a bridge without the hype train */
+        if (f === 'hype_train_rainbow') c[f] = !!form[f];
+        else if (f === 'hype_train_during') c[f] = form[f] === 'ignore' ? 'ignore' : 'after';
+        else c[f] = Number(String(form[f]).trim());
+      }
       else if (EVENT_FIELDS.indexOf(f) >= 0) {
         if (!(f in base)) return;   /* an older bridge, as below */
         if (f === 'redemption_rewards') c[f] = rewardList(form[f]);
@@ -315,7 +333,33 @@ globalThis.TunicChat = (function () {
     return next;
   }
 
-  return { TUNICS: TUNICS, VANILLA: VANILLA, DARK: DARK, REPLY_KINDS: REPLY_KINDS, statusView: statusView, safeUrl: safeUrl,
+  /* GET /twitch/status -> the hype train line: {kind: 'off'|'wait'|'active'|'test', text, test: can the test button be used} */
+  function hypeView(s) {
+    var r = s && s.hype_rainbow, t = s && s.hype_train;
+    if (!s || !r) return { kind: 'off', text: '', test: false, show: false };   /* an older bridge */
+    var lvl = r.level ? ' · level ' + r.level : '';
+    if (r.running && r.test) return { kind: 'test', text: 'Test hype train running' + lvl, test: true, show: true };
+    if (r.running) return { kind: 'active', text: 'Hype train rainbow running' + lvl, test: false, show: true };
+    if (t && t.active) return { kind: 'wait', text: 'Hype train running' + (t.level ? ' · level ' + t.level : '') + ', rainbow is off', test: false, show: true };
+    return { kind: 'off', text: s.hype_train_enabled === false ? 'Hype train events are off' : 'No hype train', test: true, show: true };
+  }
+
+  /* hue (degrees) -> '#rrggbb' at full saturation and value, as the bridge's hue_colors does for the first tunic */
+  function hueHex(hue) {
+    var h = (((hue % 360) + 360) % 360) / 60, x = 1 - Math.abs(h % 2 - 1), i = Math.floor(h);
+    var rgb = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][i % 6];
+    return '#' + rgb.map(function (v) { var n = Math.round(v * 255).toString(16); return n.length < 2 ? '0' + n : n; }).join('');
+  }
+
+  /* The preview's rainbow color between two polls: the status's hue moved on by speed (cycles a second).
+     status.hype_rainbow, taken at `at` (ms); -> '#rrggbb', or null when no rainbow runs. */
+  function rainbowHex(r, at, now) {
+    if (!r || !r.running || typeof r.hue !== 'number') return null;
+    var dt = Math.max(0, Math.min(now - at, 5000)) / 1000;   /* a stale sample doesn't spin on forever */
+    return hueHex(r.hue + (Number(r.speed) || 0) * 360 * dt);
+  }
+
+  return { hypeView: hypeView, hueHex: hueHex, rainbowHex: rainbowHex, TUNICS: TUNICS, VANILLA: VANILLA, DARK: DARK, REPLY_KINDS: REPLY_KINDS, statusView: statusView, safeUrl: safeUrl,
            formFromConfig: formFromConfig, FIELDS: FIELDS, fieldError: fieldError,
            applyFields: applyFields, rewardList: rewardList, autosave: autosave, describeEntry: describeEntry,
            recentRows: recentRows, stateChanges: stateChanges, followPicker: followPicker };

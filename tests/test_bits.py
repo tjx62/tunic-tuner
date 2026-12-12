@@ -4,10 +4,10 @@ import json, unittest
 from bridge.chat_rules import Config, ConfigError, strip_cheermotes
 from bridge.twitch_auth import SCOPES
 from bridge.twitch_eventsub import CHEER, REDEMPTION
-from tests.test_redemptions import ON as REDEMPTIONS_ON, Base
+from tests.test_redemptions import NO_HYPE, ON as REDEMPTIONS_ON, Base
 from tests.twitch_fakes import cheer, redemption, until
 
-ON = {'bits_enabled': True}
+ON = dict(NO_HYPE, bits_enabled=True)
 ALL_RED = {'kokiri': 'ff0000', 'goron': 'ff0000', 'zora': 'ff0000'}
 
 
@@ -105,7 +105,7 @@ class Rules(Base):
                          ('anonymous', 'bits', 'skipped: anonymous'))
 
     def test_disabled(self):
-        self.service.set_config({})
+        self.service.set_config(NO_HYPE)
         self.assertIsNone(self.cheer('Cheer100 red'))
         self.assertEqual((self.game.calls, self.service.rules.log()), ([], []))
 
@@ -159,7 +159,7 @@ class Connection(Base):
         self.assertFalse(self.running())
         self.service.set_config(ON)
         self.listen()
-        self.service.set_config({})
+        self.service.set_config(NO_HYPE)
         self.assertFalse(self.running())
 
 
