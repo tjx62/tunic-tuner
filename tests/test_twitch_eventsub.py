@@ -2,7 +2,7 @@ import contextlib, io, json, os, tempfile, time, unittest
 
 from bridge.twitch_auth import CLIENT_ID, SCOPES, TokenStore, TwitchAuth
 from bridge.twitch_eventsub import PING, PONG, TwitchEventSub, parse_time
-from tests.twitch_fakes import FakeEventSub, FakeHelix, FakeOAuth, frame, until
+from tests.twitch_fakes import FakeEventSub, FakeHelix, FakeOAuth, frame, hype_train, until
 
 REDEEM = 'channel.channel_points_custom_reward_redemption.add'
 CHEER = 'channel.cheer'
@@ -140,6 +140,60 @@ class OldSignIn(Base):
         self.assertEqual([body['type'] for _, body in self.helix.subscribed], [CHEER])
         self.assertEqual(self.states(), ['needs_sign_in', 'enabled'])
         self.assertEqual(self.client.status()['notice'], 'Sign in again to enable channel points')
+
+
+HYPE = [(kind, '2', {}) for kind in ('channel.hype_train.begin', 'channel.hype_train.progress',
+                                      'channel.hype_train.end')]
+
+
+class HypeTrain(Base):
+    scopes = SCOPES.split()
+
+    def setUp(self):
+        super().setUp()
+        self.lost = []
+        self.client = self.make(HYPE)
+        self.client.on_lost = lambda: self.lost.append(1)
+
+    def test_subscribes_to_v2_of_all_three(self):
+        self.start()
+        self.assertEqual([(b['type'], b['version'], b['condition']) for _, b in self.helix.subscribed],
+                         [(kind, '2', {'broadcaster_user_id': '1234'}) for kind, _, _ in HYPE])
+        self.assertEqual(self.states(), ['enabled'] * 3)
+        self.assertIn('channel:read:hype_train', SCOPES.split())
+
+    def test_notifications_reach_the_callback_and_other_versions_do_not(self):
+        peer = self.start()
+        peer.notify(HYPE[0][0], hype_train('begin'), version='1')
+        peer.notify(HYPE[0][0], hype_train('begin'), version='9')
+        peer.notify(HYPE[0][0], hype_train('begin'), version='2')
+        peer.notify(HYPE[2][0], hype_train('end'), version='2')
+        until(lambda: len(self.events) == 2)
+        self.assertEqual([kind for kind, _ in self.events], [HYPE[0][0], HYPE[2][0]])
+
+    def test_a_lost_session_is_reported(self):
+        peer = self.start()
+        peer.raw(frame(8, b'\x0f\xa3'))   # Twitch closes the session
+        until(lambda: self.lost)
+        self.client.disconnect()
+
+    def test_disconnect_is_reported_once(self):
+        self.start()
+        self.client.disconnect()
+        time.sleep(0.1)
+        self.assertEqual(self.lost, [1])
+
+
+class HypeTrainOldSignIn(Base):
+    scopes = ['chat:read', 'chat:edit', 'channel:read:redemptions', 'bits:read']
+
+    def test_says_to_sign_in_again(self):
+        self.client = self.make(HYPE)
+        self.client.connect()
+        status = self.stopped()
+        self.assertEqual(status['notice'], 'Sign in again to enable hype train')
+        self.assertEqual(self.states(), ['needs_sign_in'] * 3)
+        self.assertEqual(self.helix.subscribed, [])
 
 
 class Messages(Base):

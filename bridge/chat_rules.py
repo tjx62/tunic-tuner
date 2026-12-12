@@ -70,12 +70,13 @@ class Config:
     bits_enabled: bool = False           # bits cheers change colors too
     bits_min: int = 100                  # bits a cheer needs to count
     tips_enabled: bool = False           # StreamElements tips change colors too
+    hype_train_enabled: bool = True      # ask Twitch for hype train events (they need the hype train sign-in)
     tips_min: float = 5                  # the amount a tip needs to count, in the tip's own currency
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
         for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success',
-                    'redemptions_enabled', 'bits_enabled', 'tips_enabled'):
+                    'redemptions_enabled', 'bits_enabled', 'tips_enabled', 'hype_train_enabled'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
         for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown',
                     'reply_refusal_cooldown'):
