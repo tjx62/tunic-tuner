@@ -31,6 +31,7 @@ class Base(unittest.TestCase):
         self.service = TwitchService(Core(self.game, self.game), config_dir=tmp.name, auth=self.auth,
                                      clock=lambda: self.now)
         self.service.rules.clock = lambda: self.now
+        self.service.hype_ctl.threaded = False   # a train in these tests is stepped by hand, not by a thread
         self.service.rules.configure(Config(**NO_HYPE))
         self.service.chat = TwitchChat(self.auth, self.service.handle, self.channel, connector=self.irc.connector,
                                        wait=tick)

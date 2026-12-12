@@ -1,6 +1,7 @@
 """Twitch chat, channel point rewards, bits cheers and StreamElements tips -> rules -> game: what the command line, the HTTP API and the app share."""
 import json, os, sys, threading, time
 
+from .hype_train import HypeTrain
 from .chat_rules import ChatRules, Config, ConfigError, Message
 from .n64_versions import ORIGINAL_COLORS
 from .replies import ReplyGate, compose, refusal_key
@@ -48,6 +49,7 @@ class TwitchService:
         self.config_lock = threading.Lock()
         self.chat = chat or TwitchChat(self.auth, self.handle, channel)
         self.hype = self._no_hype_train()
+        self.hype_ctl = HypeTrain(core, lambda: self.rules.config, self.live_target, self._run, VANILLA)
         self.on_hype_train = None   # replaceable: called with the hype_train state dict on every change
         self.events = events or TwitchEventSub(self.auth, self.handle_event, subscriptions(self.rules.config),
                                                on_lost=self.events_lost)
@@ -86,7 +88,15 @@ class TwitchService:
         if was:
             self._tell_hype_train()
 
+    def hype_test(self):
+        """Starts (or restarts) a short test rainbow without Twitch. -> None, or why it could not start."""
+        return self.hype_ctl.start_test()
+
     def _tell_hype_train(self):
+        try:
+            self.hype_ctl.on_state(dict(self.hype))
+        except Exception as e:
+            print('hype train rainbow failed (%s)' % type(e).__name__, file=sys.stderr)
         if self.on_hype_train:
             try:
                 self.on_hype_train(dict(self.hype))
@@ -138,6 +148,7 @@ class TwitchService:
             write_private_json(self.config_path, config.to_dict())
             self.rules.configure(config)
         self._sync_events()
+        self.hype_ctl.sync(dict(self.hype))
         return config
 
     def live_target(self):
@@ -220,22 +231,29 @@ class TwitchService:
             return None if found[0] else 'no game is connected'
 
         action = self.rules.handle(message, unavailable=unavailable, reward=reward, bits=bits, tip=tip)
-        if action.kind == 'set':
-            self.core.apply(action.colors, found[0])
-        elif action.kind == 'reset':
-            if found[0] in ('soh', 'azahar'):
-                self.core.restore(found[0])
-            else:
-                self.core.apply(dict(VANILLA), found[0])
-        self.reply(message, action)
+        held = None
+        if action.kind in ('set', 'reset'):
+            held = self.hype_ctl.defer(action, found[0])   # a hype train rainbow holds the game
+            if not held:
+                self._run(action, found[0])
+        self.reply(message, action, held)
         return action
 
-    def reply(self, message, action):
+    def _run(self, action, target):
+        """Writes an accepted command to the game."""
+        if action.kind == 'set':
+            self.core.apply(action.colors, target)
+        elif target in ('soh', 'azahar'):
+            self.core.restore(target)
+        else:
+            self.core.apply(dict(VANILLA), target)
+
+    def reply(self, message, action, held=None):
         """Answers in chat, if the settings, the sign-in and the send limits allow, and logs what happened."""
         if action.entry is not None:
-            self.rules.note_reply(action, self._reply(message, action))
+            self.rules.note_reply(action, self._reply(message, action, held))
 
-    def _reply(self, message, action):
+    def _reply(self, message, action, held=None):
         """-> 'sent', 'skipped: ...' or 'failed: send error'."""
         config = self.rules.config
         source = action.entry['source']
@@ -246,7 +264,7 @@ class TwitchService:
         # the bridge posts as the signed-in account: skip only its own replies, so the streamer is answered too
         if message.user == (self.auth.login_name() or '').lower() and self.gate.is_ours(message.text):
             return 'skipped: own reply'
-        text = compose(action, message, config)
+        text = compose(action, message, config, held)
         if not text:
             return 'skipped: off'
         if not self.chat.can_post():
@@ -272,7 +290,7 @@ class TwitchService:
                 'redemptions_enabled': self.rules.config.redemptions_enabled,
                 'bits_enabled': self.rules.config.bits_enabled,
                 'tips_enabled': self.rules.config.tips_enabled, 'tips': self.tips.status(),
-                'hype_train_enabled': self.rules.config.hype_train_enabled, 'hype_train': dict(self.hype),
+                'hype_train_enabled': self.rules.config.hype_train_enabled, 'hype_train': dict(self.hype), 'hype_rainbow': self.hype_ctl.status(),
                 'missing_scopes': missing, 'eventsub': self.events.status(),
                 'last_send_error': self.chat.send_error,
                 'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],

@@ -6,6 +6,8 @@
    /status tells which, in retroarch_game: {state: ready|unsupported|waiting|no_answer, version, message})
   With a TwitchService:
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
+  POST /twitch/hype-test: a ~20 s test rainbow without Twitch (again = restart); 409 + error when it can't run.
+  /twitch/status: hype_train (Twitch's state) and hype_rainbow (running, test, level, hue, colors, target).
 """
 import json, re
 from http.server import BaseHTTPRequestHandler
@@ -136,6 +138,11 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None):
 
         def do_POST(self):
             u = urlparse(self.path)
+            if twitch and u.path == '/twitch/hype-test':
+                if self._foreign():
+                    return self._send(403, {'error': 'origin not allowed'})
+                why = twitch.hype_test()
+                return self._send(409, {'error': why}) if why else self._send(200, {'ok': True})
             if twitch and u.path in TWITCH_POSTS:
                 return self._twitch_post(u.path)
             if u.path not in ('/colors', '/restore'):

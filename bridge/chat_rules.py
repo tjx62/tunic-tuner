@@ -28,6 +28,7 @@ NAMED_COLORS = {
 }
 RESERVED = ('reset', ALL) + TUNICS   # command words: they can't be color names
 MODES = ('same', 'per-tunic')
+DURING = ('after', 'ignore')         # what a command sent during a hype train does
 # why a command can be refused (Action.code); replies.py has the chat wording for each
 REFUSALS = ('usage', 'bad_color', 'tunic_not_allowed', 'color_blocked', 'color_too_dark', 'mods_only',
             'cooldown', 'global_cooldown', 'rate_limit', 'off', 'no_game')
@@ -71,17 +72,26 @@ class Config:
     bits_min: int = 100                  # bits a cheer needs to count
     tips_enabled: bool = False           # StreamElements tips change colors too
     hype_train_enabled: bool = True      # ask Twitch for hype train events (they need the hype train sign-in)
+    hype_train_rainbow: bool = True      # a hype train cycles the tunics through a rainbow in the game
+    hype_train_speed: float = 0.2        # rainbow cycles per second at level 1 (it speeds up with the level)
+    hype_train_offset: float = 0         # degrees of hue between the tunics: 0 = all the same, e.g. 120 = apart
+    hype_train_during: str = 'after'     # commands during a train: 'after' = the latest one applies when it ends
     tips_min: float = 5                  # the amount a tip needs to count, in the tip's own currency
 
     def __post_init__(self):
         """Checks every field and normalizes case and hex, so a bad edit fails here and not in chat."""
         for key in ('enabled', 'mods_only', 'reset_mods_only', 'reply_on_errors', 'reply_on_success',
-                    'redemptions_enabled', 'bits_enabled', 'tips_enabled', 'hype_train_enabled'):
+                    'redemptions_enabled', 'bits_enabled', 'tips_enabled', 'hype_train_enabled', 'hype_train_rainbow'):
             _check(isinstance(getattr(self, key), bool), key, 'true or false')
         for key in ('user_cooldown', 'global_cooldown', 'min_luminance', 'reply_user_cooldown',
                     'reply_refusal_cooldown'):
             v = getattr(self, key)
             _check(type(v) in (int, float) and math.isfinite(v) and v >= 0, key, 'a number, 0 or more')
+        for key, low, high in (('hype_train_speed', 0.05, 1.5), ('hype_train_offset', 0, 360)):
+            v = getattr(self, key)
+            _check(type(v) in (int, float) and math.isfinite(v) and low <= v <= high, key,
+                   'a number from %g to %g' % (low, high))
+        _check(self.hype_train_during in DURING, 'hype_train_during', ' or '.join(DURING))
         _check(self.min_luminance <= 1, 'min_luminance', 'between 0 and 1')
         for key in ('max_per_minute', 'log_size'):
             v = getattr(self, key)
