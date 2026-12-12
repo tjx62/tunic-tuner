@@ -9,7 +9,8 @@ from bridge.twitch_eventsub import REDEMPTION, TwitchEventSub
 from bridge.twitch_service import VANILLA, TwitchService
 from tests.twitch_fakes import FakeEventSub, FakeHelix, FakeIRC, FakeOAuth, Game, redemption, tick, until
 
-ON = {'redemptions_enabled': True, 'redemption_rewards': ['Change Tunic', 'reward-id-2']}
+NO_HYPE = {'hype_train_enabled': False}   # these tests are about channel points and bits
+ON = dict(NO_HYPE, redemptions_enabled=True, redemption_rewards=['Change Tunic', 'reward-id-2'])
 
 
 class Base(unittest.TestCase):
@@ -30,6 +31,7 @@ class Base(unittest.TestCase):
         self.service = TwitchService(Core(self.game, self.game), config_dir=tmp.name, auth=self.auth,
                                      clock=lambda: self.now)
         self.service.rules.clock = lambda: self.now
+        self.service.rules.configure(Config(**NO_HYPE))
         self.service.chat = TwitchChat(self.auth, self.service.handle, self.channel, connector=self.irc.connector,
                                        wait=tick)
         self.service.events = TwitchEventSub(self.auth, self.service.handle_event, [(REDEMPTION, '1', {})],
@@ -190,7 +192,7 @@ class Connection(Base):
         self.assertFalse(self.running())                     # off by default
         self.service.set_config(ON)
         self.listen()
-        self.service.set_config({})
+        self.service.set_config(NO_HYPE)
         self.assertFalse(self.running())
 
     def test_logout_stops_it(self):

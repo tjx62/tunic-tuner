@@ -21,16 +21,29 @@ Ignoring events older than 10 minutes is our own replay limit; the WebSocket pag
 """
 import base64, calendar, collections, hashlib, json, os, socket, ssl, struct, threading, time, urllib.parse
 
-from .twitch_auth import BITS_SCOPE, REDEMPTIONS_SCOPE, AuthError, http_json
+from .twitch_auth import BITS_SCOPE, HYPE_TRAIN_SCOPE, REDEMPTIONS_SCOPE, AuthError, http_json
 
 URL = 'wss://eventsub.wss.twitch.tv/ws'
 SUBSCRIBE_URL = 'https://api.twitch.tv/helix/eventsub/subscriptions'
 REDEMPTION = 'channel.channel_points_custom_reward_redemption.add'
 CHEER = 'channel.cheer'
+# Hype train, read 2026-12 at https://dev.twitch.tv/docs/eventsub/reference/hype-train . Twitch deprecated v1 for
+# version '2'; only v2 is subscribed to, and a notification of another version is ignored. Scope
+# channel:read:hype_train, condition broadcaster_user_id. Event fields the bridge relies on:
+#   begin     id, level, total, progress (points at this level), goal (points to the next level), started_at,
+#             expires_at, type (regular | treasure | golden_kappa | mythic), is_shared_train
+#   progress  the same as begin
+#   end       id, level, total, started_at, ended_at, cooldown_ends_at, type, is_shared_train (no progress,
+#             goal or expires_at)
+# Times are RFC 3339 strings.
+HYPE_BEGIN, HYPE_PROGRESS, HYPE_END = 'channel.hype_train.begin', 'channel.hype_train.progress', 'channel.hype_train.end'
+HYPE_TRAIN = (HYPE_BEGIN, HYPE_PROGRESS, HYPE_END)
+HYPE_VERSION = '2'
 # subscription type -> (scope the sign-in needs, what to call it)
 NEEDS = {REDEMPTION: (REDEMPTIONS_SCOPE, 'channel points'),
          CHEER: (BITS_SCOPE, 'bits'),
-         'channel.bits.use': (BITS_SCOPE, 'bits')}
+         'channel.bits.use': (BITS_SCOPE, 'bits'),
+         **{kind: (HYPE_TRAIN_SCOPE, 'hype train') for kind in HYPE_TRAIN}}
 VALIDATE_EVERY = 3600     # Twitch requires an hourly token check
 WELCOME_LIMIT = 15        # seconds to get session_welcome on a new connection
 KEEPALIVE_GRACE = 5       # slack over Twitch's keepalive_timeout_seconds
@@ -214,8 +227,9 @@ class TwitchEventSub:
     """
 
     def __init__(self, auth, on_event, subscriptions, connector=tls_connector, clock=time.monotonic, wait=None,
-                 http=http_json, now=time.time, read_timeout=1.0):
+                 http=http_json, now=time.time, read_timeout=1.0, on_lost=None):
         self.auth, self.on_event, self.connector, self.clock = auth, on_event, connector, clock
+        self.on_lost = on_lost    # called, with no arguments, whenever a session ends (lost, given up, disconnect)
         self.wait = wait or (lambda event, seconds: event.wait(seconds))
         self.http, self.now, self.read_timeout = http, now, read_timeout
         self.wanted = [(kind, version, dict(condition)) for kind, version, condition in subscriptions]
@@ -278,6 +292,19 @@ class TwitchEventSub:
                 stop.set()
         for sock in socks:
             _close(sock)
+        if stop:
+            self._lost()
+
+    def _lost(self):
+        if self.on_lost:
+            try:
+                self.on_lost()
+            except Exception as e:   # the hook must not break the reader
+                self._set_error_unlocked('could not handle a lost session (%s)' % type(e).__name__)
+
+    def _set_error_unlocked(self, text):
+        with self.lock:
+            self.error = text
 
     # -- the reader thread --
 
@@ -311,7 +338,8 @@ class TwitchEventSub:
             except Exception as e:   # the type only: a message could quote a request, token included
                 self._set(stop, error='EventSub error (%s)' % type(e).__name__)
             finally:
-                self._drop_all(stop)
+                if self._drop_all(stop):
+                    self._lost()
             if session['subscribed']:
                 delay = BACKOFF[0]
             if self.wait(stop, delay):
@@ -324,10 +352,11 @@ class TwitchEventSub:
     def _drop_all(self, stop):
         with self.lock:
             if self.stop is not stop:
-                return   # disconnect() closed them
+                return False   # disconnect() closed them (and reported it)
             socks, self.socks, self.connected, self.session_id = self.socks, [], False, None
         for sock in socks:
             _close(sock)
+        return True
 
     def _open(self, stop, url):
         parts = urllib.parse.urlsplit(url)
@@ -448,6 +477,10 @@ class TwitchEventSub:
         subscription = payload.get('subscription')
         subscription = subscription if isinstance(subscription, dict) else {}
         name = subscription.get('type') or metadata.get('subscription_type')
+        version = subscription.get('version')
+        if (kind == 'notification' and name in HYPE_TRAIN and version is not None
+                and not any(w == name and v == version for w, v, _ in self.wanted)):
+            return None   # another version (v1 is deprecated) has other fields: don't guess
         if kind == 'revocation':
             reason = str(subscription.get('status') or 'revoked')[:60]
             for index, (wanted, _, _) in enumerate(self.wanted):

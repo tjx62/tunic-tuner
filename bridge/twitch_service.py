@@ -8,7 +8,8 @@ from .stream_tips import StreamElementsTips, TipTokenStore
 from .twitch_auth import (BITS_SCOPE, CLIENT_ID, REDEMPTIONS_SCOPE, AuthError, TokenStore, TwitchAuth,
                           default_config_dir, write_private_json)
 from .twitch_chat import TwitchChat
-from .twitch_eventsub import CHEER, NEEDS, REDEMPTION, TwitchEventSub
+from .twitch_eventsub import (CHEER, HYPE_BEGIN, HYPE_END, HYPE_TRAIN, HYPE_VERSION, NEEDS, REDEMPTION,
+                              TwitchEventSub)
 
 SIGN_IN_AGAIN = 'Sign in again to let the bridge reply in chat'
 # The game's own tunic colors: RetroArch has no "restore", so reset writes these.
@@ -18,8 +19,19 @@ ANONYMOUS = 'anonymous'   # every anonymous cheer counts as this one viewer, and
 
 def subscriptions(config):
     """What to ask EventSub for: only what the settings turn on."""
-    return [(kind, '1', {}) for kind, on in ((REDEMPTION, config.redemptions_enabled), (CHEER, config.bits_enabled))
-            if on]
+    wanted = [(kind, '1', {}) for kind, on in ((REDEMPTION, config.redemptions_enabled), (CHEER, config.bits_enabled))
+              if on]
+    if config.hype_train_enabled:
+        wanted += [(kind, HYPE_VERSION, {}) for kind in HYPE_TRAIN]
+    return wanted
+
+
+def _count(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+def _text(value):
+    return value[:40] if isinstance(value, str) else None
 
 
 class TwitchService:
@@ -35,12 +47,51 @@ class TwitchService:
         self.rules = ChatRules(self._load_config())
         self.config_lock = threading.Lock()
         self.chat = chat or TwitchChat(self.auth, self.handle, channel)
-        self.events = events or TwitchEventSub(self.auth, self.handle_event, subscriptions(self.rules.config))
+        self.hype = self._no_hype_train()
+        self.on_hype_train = None   # replaceable: called with the hype_train state dict on every change
+        self.events = events or TwitchEventSub(self.auth, self.handle_event, subscriptions(self.rules.config),
+                                               on_lost=self.events_lost)
         self.tips = tips or StreamElementsTips(TipTokenStore(os.path.join(config_dir, 'streamelements_token.json')),
                                                self.handle_tip)
         self.link_lock = threading.RLock()   # chat, events and tips start and stop together
         self.gate = ReplyGate(clock)
         self.auth.on_login = self._signed_in_again
+
+    @staticmethod
+    def _no_hype_train():
+        return {'active': False, 'level': None, 'progress': None, 'goal': None, 'total': None,
+                'started_at': None, 'expires_at': None, 'type': None}
+
+    def hype_train(self, kind, event):
+        """A hype train begin, progress or end event: records a small validated state and tells on_hype_train."""
+        if kind not in HYPE_TRAIN or not self.rules.config.hype_train_enabled or not isinstance(event, dict):
+            return None
+        state = dict(self.hype, active=kind != HYPE_END)
+        for key in ('level', 'progress', 'goal', 'total'):
+            if key in event or kind == HYPE_BEGIN:
+                state[key] = _count(event.get(key))
+        state['started_at'] = _text(event.get('started_at')) or state['started_at']
+        state['expires_at'] = _text(event.get('expires_at')) if kind != HYPE_END else None
+        state['type'] = _text(event.get('type')) or state['type']
+        if kind == HYPE_END:
+            state['progress'] = state['goal'] = None
+        self.hype = state
+        self._tell_hype_train()
+        return dict(state)
+
+    def events_lost(self):
+        """The EventSub session ended (lost, given up or disconnected): no hype train can be followed any more."""
+        was = self.hype['active']
+        self.hype = self._no_hype_train()
+        if was:
+            self._tell_hype_train()
+
+    def _tell_hype_train(self):
+        if self.on_hype_train:
+            try:
+                self.on_hype_train(dict(self.hype))
+            except Exception as e:   # a failing hook must not drop the EventSub connection
+                print('hype train hook failed (%s)' % type(e).__name__, file=sys.stderr)
 
     def _signed_in_again(self):
         """A new sign-in while chat is being read: reconnect, so the connection gets its permissions."""
@@ -106,6 +157,8 @@ class TwitchService:
         ignored."""
         if kind == CHEER:
             return self._cheer(event)
+        if kind in HYPE_TRAIN:
+            return self.hype_train(kind, event)
         config, reward, login = self.rules.config, event.get('reward'), event.get('user_login')
         if kind != REDEMPTION or not config.redemptions_enabled or not isinstance(reward, dict):
             return None
@@ -219,6 +272,7 @@ class TwitchService:
                 'redemptions_enabled': self.rules.config.redemptions_enabled,
                 'bits_enabled': self.rules.config.bits_enabled,
                 'tips_enabled': self.rules.config.tips_enabled, 'tips': self.tips.status(),
+                'hype_train_enabled': self.rules.config.hype_train_enabled, 'hype_train': dict(self.hype),
                 'missing_scopes': missing, 'eventsub': self.events.status(),
                 'last_send_error': self.chat.send_error,
                 'signed_in': signed_in, 'login': self.auth.login_name(), 'channel': chat['channel'],
