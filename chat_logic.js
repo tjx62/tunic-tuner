@@ -16,7 +16,7 @@ globalThis.TunicChat = (function () {
   /* GET /twitch/status -> what the panel shows.
      `reach`: 'ok' | 'down' (no bridge) | 'old' (a bridge without the Twitch routes). */
   function statusView(reach, s) {
-    var v = { kind: 'off', text: '', who: '', code: null, buttons: [], reply: null };
+    var v = { kind: 'off', text: '', who: '', code: null, buttons: [], reply: null, events: null, tips: null };
     if (reach === 'down') { v.text = 'Bridge not found. Start it from the app folder: python tools/live_bridge.py'; v.kind = 'bad'; return v; }
     if (reach === 'old') { v.text = 'This bridge has no Twitch chat. Update the app folder and restart the bridge.'; v.kind = 'bad'; return v; }
     if (!s) { v.text = 'Checking…'; return v; }
@@ -24,6 +24,8 @@ globalThis.TunicChat = (function () {
       v.who = 'Signed in as ' + (s.login || '(unknown)') + (s.channel ? ' · channel #' + s.channel : '');
     }
     v.reply = replyView(s);
+    v.events = eventsView(s);
+    v.tips = tipsView(s);
     if (s.pending) {
       v.kind = 'wait'; v.text = 'Waiting for you to approve the sign-in on Twitch…';
       v.code = { code: String(s.pending.user_code), url: safeUrl(s.pending.verification_uri) };
@@ -38,7 +40,8 @@ globalThis.TunicChat = (function () {
     else { v.text = 'Signed in, not connected'; }
     if (!s.signed_in) v.buttons = s.running ? ['login', 'disconnect'] : ['login'];
     else v.buttons = s.running ? ['disconnect', 'logout'] : ['connect', 'logout'];
-    if (s.signed_in && s.can_reply === false) v.buttons.unshift('login');   /* an old sign-in: get the new permission */
+    /* an old sign-in: get the new permission */
+    if (s.signed_in && (s.can_reply === false || (v.events && s.eventsub.notice))) v.buttons.unshift('login');
     return v;
   }
 
@@ -48,6 +51,38 @@ globalThis.TunicChat = (function () {
     if (!s.can_reply) return { text: String(s.reply_notice || 'Sign in again to let the bridge reply in chat'), bad: true };
     if (s.last_send_error) return { text: 'Last reply was not sent: ' + s.last_send_error, bad: true };
     return { text: 'The bridge can reply in chat.', bad: false };
+  }
+
+  /* Channel points and bits (the bridge's EventSub connection) -> {text, bad}, or null
+     (signed out, both turned off, or an older bridge) */
+  function eventsView(s) {
+    var e = s.eventsub;
+    var on = [['redemptions_enabled', 'channel points', 'channel.channel_points_custom_reward_redemption.add'],
+              ['bits_enabled', 'bits', 'channel.cheer']].filter(function (k) { return s[k[0]]; });
+    if (!s.signed_in || !e || !on.length) return null;
+    var names = function (list) { return list.map(function (k) { return k[1]; }).join(' and '); };
+    var listening = on.filter(function (k) {
+      return e.connected && (e.subscriptions || []).some(function (x) { return x.type === k[2] && x.status === 'enabled'; });
+    });
+    var heard = listening.length ? 'Listening for ' + names(listening) + '.' : '';
+    if (e.notice) return { text: String(e.notice) + (heard ? '. ' + heard : ''), bad: true };
+    if (listening.length === on.length) return { text: heard, bad: false };
+    var missing = names(on.filter(function (k) { return listening.indexOf(k) < 0; }));
+    var text = (heard ? heard + ' ' : '') + 'Not listening for ' + missing;
+    if (e.last_error) return { text: text + ': ' + e.last_error, bad: true };
+    if (e.running) return { text: e.connected ? text + '.' : 'Connecting to ' + missing + '…', bad: e.connected };
+    return { text: text + (s.running ? '.' : ' until you press Connect.'), bad: false };
+  }
+
+  /* StreamElements tips -> {text, bad}, or null (signed out of Twitch, turned off, or an older bridge) */
+  function tipsView(s) {
+    var t = s.tips;
+    if (!s.signed_in || !t || !s.tips_enabled) return null;
+    if (!t.has_token) return { text: 'Tips need your StreamElements token. Run: python tools/live_bridge.py --streamelements-login', bad: true };
+    if (t.connected) return { text: 'Listening for StreamElements tips.', bad: false };
+    if (t.last_error) return { text: 'Not listening for tips: ' + t.last_error, bad: true };
+    if (t.running) return { text: 'Connecting to StreamElements…', bad: false };
+    return { text: 'Not listening for tips. Press ' + (s.running ? 'Disconnect, then Connect.' : 'Connect.'), bad: false };
   }
 
   /* only a Twitch https page may become a link */
@@ -72,20 +107,41 @@ globalThis.TunicChat = (function () {
       global_cooldown: String(c.global_cooldown),
       max_per_minute: String(c.max_per_minute),
       tunics: tunics,
-      block_dark: c.min_luminance > 0
+      block_dark: c.min_luminance > 0,
+      redemptions_enabled: !!c.redemptions_enabled,
+      redemption_rewards: (c.redemption_rewards || []).join('\n'),
+      bits_enabled: !!c.bits_enabled,
+      bits_min: c.bits_min === undefined ? '' : String(c.bits_min),
+      tips_enabled: !!c.tips_enabled,
+      tips_min: c.tips_min === undefined ? '' : String(c.tips_min)
     };
   }
 
   var NUMBERS = { user_cooldown: false, global_cooldown: false, max_per_minute: true };   /* true = whole numbers only */
   /* one saveable setting each: a control, or a group of checkboxes that is one setting */
   var FIELDS = ['enabled', 'prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'tunics', 'mods_only',
-                'block_dark', 'reply_on_errors', 'reply_on_success', 'kinds'];
+                'block_dark', 'reply_on_errors', 'reply_on_success', 'kinds',
+                'redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min'];
+  var EVENT_FIELDS = ['redemptions_enabled', 'redemption_rewards', 'bits_enabled', 'bits_min', 'tips_enabled', 'tips_min'];
+
+  /* "one, two\nthree" -> ['one', 'two', 'three'] */
+  function rewardList(text) {
+    return String(text).split(/[,\r\n]/).map(function (r) { return r.trim(); }).filter(Boolean);
+  }
 
   /* -> why this field's value can't be sent, or null */
   function fieldError(form, field) {
     if (field === 'prefix') {
       var prefix = String(form.prefix).trim();
       return !prefix || /\s/.test(prefix) ? 'Must be one word.' : null;
+    }
+    if (field === 'bits_min') {
+      var bits = Number(String(form.bits_min).trim());
+      return isFinite(bits) && bits >= 1 && Math.floor(bits) === bits ? null : 'Must be a whole number, 1 or more.';
+    }
+    if (field === 'tips_min') {
+      var tip = Number(String(form.tips_min).trim());
+      return isFinite(tip) && tip > 0 ? null : 'Must be a number above 0.';
     }
     if (!(field in NUMBERS)) return null;
     var whole = NUMBERS[field];
@@ -106,6 +162,12 @@ globalThis.TunicChat = (function () {
       else if (f === 'enabled' || f === 'mods_only') c[f] = !!form[f];
       else if (f === 'tunics') c.allowed_tunics = TUNICS.filter(function (t) { return form.tunics[t]; });
       else if (f === 'block_dark') c.min_luminance = form.block_dark ? (base.min_luminance > 0 ? base.min_luminance : DARK) : 0;
+      else if (EVENT_FIELDS.indexOf(f) >= 0) {
+        if (!(f in base)) return;   /* an older bridge, as below */
+        if (f === 'redemption_rewards') c[f] = rewardList(form[f]);
+        else if (f === 'bits_min' || f === 'tips_min') c[f] = Number(String(form[f]).trim());
+        else c[f] = !!form[f];
+      }
       else if (!base.reply_kinds) return;   /* an older bridge would refuse settings it doesn't know */
       else if (f === 'kinds') c.reply_kinds = REPLY_KINDS.map(function (k) { return k[0]; }).filter(function (k) { return form.kinds[k]; });
       else c[f] = !!form[f];
@@ -198,7 +260,15 @@ globalThis.TunicChat = (function () {
     };
   }
 
-  /* One GET /chat/recent entry -> {who, what, outcome, ok, colors: ['#rrggbb'], time} (all plain text) */
+  /* where a request came from; an older bridge only had chat */
+  function sourceLabel(e) {
+    if (e.source === 'redemption') return 'Channel points' + (e.reward ? ': ' + e.reward : '');
+    if (e.source === 'bits') return 'Bits' + (e.bits ? ': ' + e.bits : '');
+    if (e.source === 'tip') return 'Tip' + (e.amount ? ': ' + e.amount + (e.currency ? ' ' + e.currency : '') : '');
+    return 'Chat';
+  }
+
+  /* One GET /chat/recent entry -> {who, source, what, outcome, ok, colors: ['#rrggbb'], time} (all plain text) */
   function describeEntry(e) {
     var colors = [], names = Object.keys(e.colors || {});
     names.forEach(function (t) { var h = '#' + e.colors[t]; if (colors.indexOf(h) < 0) colors.push(h); });
@@ -208,7 +278,7 @@ globalThis.TunicChat = (function () {
     else outcome = 'Refused: ' + (e.reason || e.result);
     if (e.reply === 'sent') outcome += ' · Reply sent';
     else if (e.reply) outcome += ' · No reply (' + String(e.reply).replace(/^(skipped|failed): /, '') + ')';
-    return { who: String(e.display_name || e.user), what: String(e.text), outcome: outcome,
+    return { who: String(e.display_name || e.user), source: sourceLabel(e), what: String(e.text), outcome: outcome,
              ok: e.result === 'set' || e.result === 'reset', colors: colors, time: e.time };
   }
 
@@ -247,6 +317,6 @@ globalThis.TunicChat = (function () {
 
   return { TUNICS: TUNICS, VANILLA: VANILLA, DARK: DARK, REPLY_KINDS: REPLY_KINDS, statusView: statusView, safeUrl: safeUrl,
            formFromConfig: formFromConfig, FIELDS: FIELDS, fieldError: fieldError,
-           applyFields: applyFields, autosave: autosave, describeEntry: describeEntry,
+           applyFields: applyFields, rewardList: rewardList, autosave: autosave, describeEntry: describeEntry,
            recentRows: recentRows, stateChanges: stateChanges, followPicker: followPicker };
 })();

@@ -228,9 +228,9 @@ class LogTests(unittest.TestCase):
         r.handle(Message('bob', text='!tunic reset', timestamp=3))
         self.assertEqual(r.log(), [
             {'time': 2, 'user': 'ann', 'display_name': 'Ann', 'text': '!tunic zora red', 'result': 'set',
-             'colors': {'zora': 'ff0000'}, 'reason': ''},
+             'colors': {'zora': 'ff0000'}, 'reason': '', 'source': 'chat'},
             {'time': 3, 'user': 'bob', 'display_name': 'bob', 'text': '!tunic reset', 'result': 'rejected',
-             'colors': {}, 'reason': 'only mods can reset'}])
+             'colors': {}, 'reason': 'only mods can reset', 'source': 'chat'}])
         json.dumps(r.log())
         r.log()[0]['colors'].clear()
         self.assertEqual(r.log()[0]['colors'], {'zora': 'ff0000'})
