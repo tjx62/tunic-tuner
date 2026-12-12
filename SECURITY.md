@@ -78,7 +78,7 @@ Only if you save one for tips: `<config dir>/streamelements_token.json`, written
 
 ### `tools/live_bridge.py`
 
-It only parses options and starts the bridge above. `--bind 0.0.0.0` (needed when the game runs in WSL or another machine, see README) opens the API and Sail to your whole network with no credential: then anyone on the LAN can change colours and chat settings. Only do it on a network you trust.
+It only parses options and starts the bridge above. `--bind 0.0.0.0` (needed when the game runs in WSL or another machine, see [Live update](docs/Live-update.md)) opens the API and Sail to your whole network with no credential: then anyone on the LAN can change colours and chat settings. Only do it on a network you trust.
 
 ## Decision: per-install token
 

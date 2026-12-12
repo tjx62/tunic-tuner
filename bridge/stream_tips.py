@@ -11,7 +11,7 @@ StreamElements docs, read 2026-12:
            closed after 70 s without a pong, `reconnect` before a server shuts down)
   tips     https://docs.streamelements.com/websockets/topics/channel-tips
 They promise nothing about duplicates or replay, so tips are remembered by id and missed ones are not fetched.
-docs/stream-tips.md says why StreamElements and not Streamlabs.
+docs/Stream-tips-design.md says why StreamElements and not Streamlabs.
 """
 import collections, dataclasses, json, math, os, re, threading, time
 

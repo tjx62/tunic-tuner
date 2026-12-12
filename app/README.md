@@ -51,7 +51,7 @@ Stored in `%APPDATA%\TunicBridge\settings.json` (Windows) or `$XDG_CONFIG_HOME/t
 | `http_port` | `8814` | page and bridge API (change the picker's bridge address to match) |
 | `sail_port` | `43384` | Ship of Harkinian connects here; `0` = off |
 | `retroarch` | `127.0.0.1:55355` | RetroArch network command `host:port` |
-| `azahar` | `127.0.0.1:45987` | Azahar RPC server `host:port` ([how to turn it on](../README.md#live-update-in-azahar-3ds)) |
+| `azahar` | `127.0.0.1:45987` | Azahar RPC server `host:port` ([how to turn it on](../docs/Azahar.md)) |
 | `start_with_os` | `false` | start at sign-in (**Start with Windows** on the page); applies at once |
 
 Autostart is a `TunicBridge` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows, and `~/.config/autostart/tunic-bridge.desktop` on Linux.
