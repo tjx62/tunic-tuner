@@ -188,6 +188,19 @@ Cheermotes (`Cheer100`, `BibleThump50`, any other word of letters followed by di
 - Cheers are always those on your own channel. With `--twitch-channel` set to someone else's, they are not answered in chat.
 - Cheers made while the bridge isn't connected are not applied later.
 
+### Hype train rainbow
+
+While a Twitch hype train runs, the bridge cycles the tunics through a rainbow in the connected game and puts the old colors back when it ends (or when the connection to Twitch is lost, or the setting is turned off). Settings in `chat.json` / `PUT /chat/config`:
+
+| Setting | Default | |
+|---|---|---|
+| `hype_train_rainbow` | `true` | Turn the rainbow on or off |
+| `hype_train_speed` | `0.2` | Rainbow cycles per second at level 1 (0.05 to 1.5); it speeds up with the train's level, up to 2x |
+| `hype_train_offset` | `0` | Degrees of hue between the tunics: 0 = all three the same, 120 = Kokiri, Goron and Zora apart |
+| `hype_train_during` | `after` | A command sent during the train: `after` = the latest one applies when it ends, `ignore` = dropped |
+
+`POST /twitch/hype-test` runs a 20 second test rainbow without Twitch (call it again to restart it). `GET /twitch/status` has `hype_rainbow` with the current colors.
+
 ### StreamElements tips
 Viewers tip through your StreamElements tip page and write a color as the message: `red`, `#3b9b24` or `zora blue`. Streamlabs is not supported ([why](docs/stream-tips.md)). Tested against StreamElements' documentation, not yet with a real tip: try one small tip yourself first.
 
