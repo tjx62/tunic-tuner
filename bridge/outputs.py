@@ -1,7 +1,9 @@
-"""Game outputs: RetroArch (UDP network commands), Ship of Harkinian (Sail, TCP) and Azahar (UDP RPC)."""
+"""Game outputs: RetroArch (UDP network commands), Ship of Harkinian (Sail, TCP), Project64 (a script, TCP)
+and Azahar (UDP RPC)."""
 import json, random, socket, struct, threading, time
 
 from . import n64_versions
+from .colors import TUNICS, VANILLA
 from .oot3d import NotSupported, OoT3DTunicWriter
 
 # NTSC-U 1.2's tunic colors, confirmed in emulation (TP-35). Every build's address: n64_versions.py.
@@ -68,24 +70,20 @@ class RetroArch:
             s.close()
 
 
-SOH_NAMES = {'kokiri': 'KokiriTunic', 'goron': 'GoronTunic', 'zora': 'ZoraTunic'}
-SAIL_PORT = 43384
+class TunicServer:
+    """TCP server a game connects to (the game side is the client). One connection; the newest wins.
 
+    Colors are coalesced: the latest wanted value per tunic is stored, a sender thread pushes only what changed, at
+    most every `interval` seconds. A newly connected (or reconnected) game gets the current values straight away.
+    Subclasses say what a value is and turn the changed ones into bytes (_encode)."""
 
-class Sail:
-    """TCP server for Ship of Harkinian's Sail remote (SoH is the client). NUL-terminated JSON both ways.
-
-    Colors are coalesced: set() stores the latest wanted colors, a sender thread pushes only what changed, at most
-    every `interval` seconds. A newly connected (or reconnected) SoH gets the current colors straight away."""
-
-    def __init__(self, host='127.0.0.1', port=SAIL_PORT, interval=0.05):
+    def __init__(self, host, port, interval=0.05):
         self.interval = interval
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.conn = None
-        self.wanted = {}      # tunic -> 'rrggbb' (or None = restore vanilla)
+        self.wanted = {}      # tunic -> the value _encode() takes
         self.sent = {}        # what the current connection has been sent
-        self.nid = 0
         self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.srv.bind((host, port))
@@ -97,16 +95,6 @@ class Sail:
     def connected(self):
         with self.lock:
             return self.conn is not None
-
-    def set(self, colors):
-        with self.lock:
-            self.wanted.update(colors)
-        self.wake.set()
-
-    def restore(self):
-        with self.lock:
-            self.wanted = {t: None for t in set(self.wanted) | set(self.sent)}
-        self.wake.set()
 
     def _accept(self):
         while True:
@@ -125,7 +113,7 @@ class Sail:
 
     def _reader(self, c):
         try:
-            while c.recv(4096):   # replies ({"type":"result",...}) are not needed; detect close
+            while c.recv(4096):   # nothing the game says is needed; detect close
                 pass
         except OSError:
             pass
@@ -138,10 +126,6 @@ class Sail:
         try: c.close()
         except OSError: pass
 
-    def _msg(self, text):
-        self.nid += 1
-        return json.dumps({'id': self.nid, 'type': 'command', 'command': text}, separators=(',', ':')).encode() + b'\0'
-
     def _sender(self):
         while True:
             self.wake.wait()
@@ -150,21 +134,81 @@ class Sail:
                 c = self.conn
                 todo = [(t, v) for t, v in self.wanted.items() if c and self.sent.get(t, 'unset') != v]
             if todo:
-                out = b''
-                for t, v in todo:
-                    n = 'gCosmetics.Link.%s' % SOH_NAMES[t]
-                    if v is not None:
-                        out += self._msg('set %s.Value #%sFF' % (n, v.upper())) + self._msg('set %s.Changed 1' % n)
-                    else:
-                        out += self._msg('set %s.Changed 0' % n)
                 try:
-                    c.sendall(out)
+                    c.sendall(self._encode(todo))
                     with self.lock:
                         if self.conn is c:
                             self.sent.update(dict(todo))
                 except OSError:
                     self._drop(c)
             time.sleep(self.interval)   # throttle; the next change is picked up with the latest values
+
+
+SOH_NAMES = {'kokiri': 'KokiriTunic', 'goron': 'GoronTunic', 'zora': 'ZoraTunic'}
+SAIL_PORT = 43384
+
+
+class Sail(TunicServer):
+    """TCP server for Ship of Harkinian's Sail remote (SoH is the client). NUL-terminated JSON both ways.
+
+    A value is 'rrggbb', or None = restore vanilla. Replies ({"type":"result",...}) are not read."""
+
+    def __init__(self, host='127.0.0.1', port=SAIL_PORT, interval=0.05):
+        self.nid = 0
+        super().__init__(host, port, interval)
+
+    def set(self, colors):
+        with self.lock:
+            self.wanted.update(colors)
+        self.wake.set()
+
+    def restore(self):
+        with self.lock:
+            self.wanted = {t: None for t in set(self.wanted) | set(self.sent)}
+        self.wake.set()
+
+    def _msg(self, text):
+        self.nid += 1
+        return json.dumps({'id': self.nid, 'type': 'command', 'command': text}, separators=(',', ':')).encode() + b'\0'
+
+    def _encode(self, todo):
+        out = b''
+        for t, v in todo:
+            n = 'gCosmetics.Link.%s' % SOH_NAMES[t]
+            if v is not None:
+                out += self._msg('set %s.Value #%sFF' % (n, v.upper())) + self._msg('set %s.Changed 1' % n)
+            else:
+                out += self._msg('set %s.Changed 0' % n)
+        return out
+
+
+PJ64_PORT = 8815
+
+
+class Pj64(TunicServer):
+    """TCP server for the Project64 script mods/project64/tunic-bridge.js (the script is the client).
+
+    One ASCII line per tunic, bridge to script only:
+      set <kokiri|goron|zora> <rrggbb>      write the color and keep it there (the game reloads its own on reset)
+      restore <kokiri|goron|zora> <rrggbb>  write the game's own color once, then leave that tunic alone"""
+
+    def __init__(self, host='127.0.0.1', port=PJ64_PORT, interval=0.05):
+        super().__init__(host, port, interval)
+
+    def set(self, colors):
+        with self.lock:
+            self.wanted.update((t, ('set', h.lower())) for t, h in colors.items())
+        self.wake.set()
+
+    def restore(self):
+        """All three tunics, whatever this bridge sent before: the script may hold colors from an earlier run."""
+        with self.lock:
+            self.wanted = {t: ('restore', VANILLA[t]) for t in TUNICS}
+            self.sent = {}
+        self.wake.set()
+
+    def _encode(self, todo):
+        return ''.join('%s %s %s\n' % (verb, t, h) for t, (verb, h) in todo).encode('ascii')
 
 
 AZAHAR_PORT = 45987

@@ -1,6 +1,7 @@
 import os, tempfile, unittest, unittest.mock
 
 from bridge import Core
+from bridge.chat_rules import Message
 from bridge.twitch_auth import TokenStore, TwitchAuth
 from bridge.twitch_chat import TwitchChat, clean_channel, parse_line, to_message
 from bridge.twitch_service import VANILLA, TwitchService
@@ -95,6 +96,21 @@ class Chat(unittest.TestCase):
         client.say('helper', '!tunic reset', badges='moderator/1')
         self.assertEqual(self.calls(1), [('soh restore',)])
         self.assertEqual([e['result'] for e in self.handled(2)], ['rejected', 'reset'])
+
+    def test_reset_on_pj64_restores_the_game_colors(self):
+        class PJ64:
+            def __init__(self): self.calls = []
+            def connected(self): return True
+            def set(self, c): self.calls.append(('pj64', c))
+            def restore(self): self.calls.append(('pj64 restore',))
+        pj64 = PJ64()
+        self.service.core = Core(self.game, self.game, pj64=pj64)
+        action = self.service.rules.handle(Message('streamer', is_broadcaster=True, text='!tunic reset'),
+                                           unavailable=lambda: None)
+        self.assertEqual(action.kind, 'reset')
+        self.service._run(action, 'pj64')
+        self.assertEqual(pj64.calls, [('pj64 restore',)])
+        self.assertEqual(self.game.calls, [])
 
     def test_retroarch_target_and_reset(self):
         self.game.soh, self.game.retroarch = False, True

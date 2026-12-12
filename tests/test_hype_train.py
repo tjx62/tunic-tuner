@@ -116,6 +116,17 @@ class Rainbow(Base):
         self.assertEqual(self.game.calls[-1], ('soh restore',))
         self.assertFalse(self.service.status()['hype_rainbow']['running'])
 
+    def test_end_restores_a_pj64_game_with_its_own_restore(self):
+        calls = []
+        class PJ64:
+            def set(self, c): calls.append(('set', c))
+            def restore(self): calls.append(('restore',))
+        ctl = HypeTrain(Core(self.game, self.game, pj64=PJ64()), self.ctl.config, lambda: 'pj64',
+                        self.service._run, {}, threaded=False)
+        ctl.written = 'pj64'
+        ctl._restore()
+        self.assertEqual(calls, [('restore',)])
+
     def test_end_puts_back_the_colors_from_before_the_train(self):
         self.service.core.apply({'zora': '123456'}, 'soh')
         self.game.calls.clear()

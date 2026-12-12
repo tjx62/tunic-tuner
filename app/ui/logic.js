@@ -32,6 +32,10 @@
       if (status.soh) return view('ok', 'Ship of Harkinian connected', '');
       return view('wait', 'Waiting for Ship of Harkinian', 'In the game: Network > Sail > Enable.');
     }
+    if (target === 'pj64') {
+      if (status.pj64) return view('ok', 'Project64 connected', '');
+      return view('wait', 'Project64 not found', 'In Project64 4.x open Debugger > Scripts and run tunic-bridge.js.');
+    }
     if (target === 'azahar') {
       var game = status.azahar && status.azahar_game;
       if (game && game.state === 'unsupported') return view('bad', 'Game not supported', game.message);
