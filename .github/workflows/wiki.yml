@@ -1,0 +1,55 @@
+# Copies docs/ to the GitHub Wiki when it changes on main (tools/sync_wiki.py rewrites the links).
+# docs/ is the source of truth: edits made in the Wiki tab are overwritten by the next run.
+# Needs the Wiki turned on (Settings > Features > Wikis) and one page saved in the Wiki tab,
+# which creates the wiki's git repository. Until then this job skips with a notice.
+name: wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'tools/sync_wiki.py', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # pushing to the wiki's repository uses the contents permission
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Copy docs/ to the wiki
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          url="https://github.com/${REPO}.wiki.git"
+          if ! git -c http.extraheader="$auth" ls-remote "$url" >/dev/null 2>&1; then
+            echo "::notice::No wiki repository yet. Turn on the Wiki and save its first page, then re-run this workflow."
+            exit 0
+          fi
+          git -c http.extraheader="$auth" clone --depth 1 "$url" "$RUNNER_TEMP/wiki"
+          python3 tools/sync_wiki.py docs "$RUNNER_TEMP/wiki" "$REPO"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Sync from docs/ at ${SHA}"
+          git -c http.extraheader="$auth" push -q origin HEAD
