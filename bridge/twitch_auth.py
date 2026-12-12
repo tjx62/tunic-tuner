@@ -3,7 +3,8 @@
 Twitch docs, read 2026-12:
   device flow  https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow
   validate     https://dev.twitch.tv/docs/authentication/validate-tokens/   (on start, then hourly)
-  scopes       https://dev.twitch.tv/docs/authentication/scopes/   (IRC: chat:read to read, chat:edit to send)
+  scopes       https://dev.twitch.tv/docs/authentication/scopes/   (IRC: chat:read to read, chat:edit to send;
+               EventSub: channel:read:redemptions for channel points, bits:read for bits)
   refresh      https://dev.twitch.tv/docs/authentication/refresh-tokens/
                (public clients send no secret; their refresh tokens work once and expire after 30 days)
 
@@ -12,8 +13,10 @@ Network trouble raises OSError; a refused or missing sign-in raises AuthError. N
 import json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 CLIENT_ID = 'pial8t7cv37ylynt64sliv2p3sxv6u'   # the app's public Client ID, not a secret
-SCOPES = 'chat:read chat:edit'
+SCOPES = 'chat:read chat:edit channel:read:redemptions bits:read'
 POST_SCOPE = 'chat:edit'   # sign-ins made before replies existed lack it: they can only read
+REDEMPTIONS_SCOPE = 'channel:read:redemptions'   # older sign-ins lack these two: chat still works
+BITS_SCOPE = 'bits:read'
 DEVICE_URL = 'https://id.twitch.tv/oauth2/device'
 TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 VALIDATE_URL = 'https://id.twitch.tv/oauth2/validate'
@@ -24,10 +27,15 @@ class AuthError(Exception):
     pass
 
 
-def http_json(method, url, form=None, headers=None):
-    """-> (status, dict). `form` is sent x-www-form-urlencoded. Network trouble raises OSError."""
+def http_json(method, url, form=None, headers=None, json_body=None):
+    """-> (status, dict). `form` is sent x-www-form-urlencoded, `json_body` as JSON.
+    Network trouble raises OSError."""
     data = None if form is None else urllib.parse.urlencode(form).encode()
-    request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    headers = dict(headers or {})
+    if json_body is not None:
+        data = json.dumps(json_body).encode()
+        headers['Content-Type'] = 'application/json'
+    request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=10) as r:
             status, body = r.status, r.read()
@@ -70,11 +78,12 @@ def write_private_json(path, obj):
 class TokenStore:
     def __init__(self, path):
         self.path = path
+        self.lock = threading.Lock()   # Windows can't replace or delete the file while a thread is reading it
 
     def load(self):
         """The saved dict, or None if there is none or it is unreadable."""
         try:
-            with open(self.path, encoding='utf-8') as f:
+            with self.lock, open(self.path, encoding='utf-8') as f:
                 data = json.load(f)
         except (OSError, ValueError):
             return None
@@ -83,13 +92,15 @@ class TokenStore:
         return data if ok else None
 
     def save(self, data):
-        write_private_json(self.path, data)
+        with self.lock:
+            write_private_json(self.path, data)
 
     def delete(self):
-        try:
-            os.remove(self.path)
-        except FileNotFoundError:
-            pass
+        with self.lock:
+            try:
+                os.remove(self.path)
+            except FileNotFoundError:
+                pass
 
 
 class TwitchAuth:
@@ -117,10 +128,24 @@ class TwitchAuth:
     def login_name(self):
         return (self.tokens() or {}).get('login')
 
+    def user_id(self):
+        """The signed-in account's numeric id, or None until session() has checked an older sign-in."""
+        return (self.tokens() or {}).get('user_id')
+
+    def has_scope(self, scope):
+        """Does the saved sign-in include `scope`? A file without 'scopes' has only chat:read."""
+        scopes = (self.tokens() or {}).get('scopes')
+        return isinstance(scopes, list) and scope in scopes
+
     def can_post(self):
         """Does the saved sign-in allow sending chat messages? A file without 'scopes' predates chat:edit."""
-        scopes = (self.tokens() or {}).get('scopes')
-        return isinstance(scopes, list) and POST_SCOPE in scopes
+        return self.has_scope(POST_SCOPE)
+
+    def can_read_redemptions(self):
+        return self.has_scope(REDEMPTIONS_SCOPE)
+
+    def can_read_bits(self):
+        return self.has_scope(BITS_SCOPE)
 
     def pending(self):
         with self._flow:
@@ -189,8 +214,8 @@ class TwitchAuth:
                 raise AuthError('the code expired: sign in again')
             raise AuthError('sign-in was refused (%s)' % _why(status, body))
         tokens = self._tokens_from(body)
-        tokens['login'], tokens['scopes'] = self._validate(tokens['access_token'])
-        if not tokens['login']:
+        tokens.update(self._validate(tokens['access_token']) or {})
+        if not tokens.get('login'):
             raise AuthError('Twitch did not accept the new token')
         with self.lock:
             if cancel.is_set():
@@ -207,17 +232,21 @@ class TwitchAuth:
     # -- using the saved token --
 
     def _validate(self, access_token):
-        """-> (login, scopes), or (None, []) if the token is not valid."""
+        """-> {login, scopes, user_id (if given)}, or None if the token is not valid."""
         status, body = self.http('GET', VALIDATE_URL, headers={'Authorization': 'OAuth ' + access_token})
         if status == 401:
-            return None, []
+            return None
         if status != 200:
             raise OSError('Twitch token check failed (%s)' % _why(status, body))
         login = body.get('login')
         if body.get('client_id') != self.client_id or not isinstance(login, str) or not login:
-            return None, []
-        scopes = body.get('scopes')
-        return login, [x for x in scopes if isinstance(x, str)] if isinstance(scopes, list) else []
+            return None
+        scopes, user_id = body.get('scopes'), body.get('user_id')
+        info = {'login': login,
+                'scopes': [x for x in scopes if isinstance(x, str)] if isinstance(scopes, list) else []}
+        if isinstance(user_id, str) and user_id:
+            info['user_id'] = user_id
+        return info
 
     def session(self):
         """-> (access_token, login), checked with Twitch and refreshed if it no longer works."""
@@ -225,16 +254,16 @@ class TwitchAuth:
             tokens = self.tokens()
             if not tokens:
                 raise AuthError('not signed in')
-            login, scopes = self._validate(tokens['access_token'])
-            if not login:
+            info = self._validate(tokens['access_token'])
+            if not info:
                 tokens = self._refresh(tokens)
-                login, scopes = self._validate(tokens['access_token'])
-                if not login:
+                info = self._validate(tokens['access_token'])
+                if not info:
                     raise AuthError('Twitch rejected the token: sign in again')
-            if tokens.get('login') != login or tokens.get('scopes') != scopes:
-                tokens['login'], tokens['scopes'] = login, scopes
+            if any(tokens.get(k) != v for k, v in info.items()):
+                tokens.update(info)
                 self.store.save(tokens)
-            return tokens['access_token'], login
+            return tokens['access_token'], info['login']
 
     def refresh(self, stale):
         """Replace access token `stale` (if another caller already did, nothing is spent)."""
@@ -255,8 +284,9 @@ class TwitchAuth:
             raise OSError('Twitch token refresh failed (%s)' % _why(status, body))
         new = self._tokens_from(body)
         new['login'] = old.get('login')
-        if 'scopes' in old:
-            new['scopes'] = old['scopes']
+        for key in ('scopes', 'user_id'):
+            if key in old:
+                new[key] = old[key]
         self.store.save(new)      # at once: the old refresh token is spent
         return new
 

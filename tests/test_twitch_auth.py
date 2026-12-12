@@ -1,9 +1,10 @@
 import json, os, stat, sys, tempfile, threading, unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 from bridge.twitch_auth import (AuthError, TokenStore, TwitchAuth, default_config_dir, http_json,
-                                CLIENT_ID, DEVICE_GRANT, TOKEN_URL)
+                                CLIENT_ID, DEVICE_GRANT, SCOPES, TOKEN_URL)
 from tests.twitch_fakes import FakeOAuth, until
 
 
@@ -27,7 +28,8 @@ class Base(unittest.TestCase):
 class DeviceFlow(Base):
     def test_success_saves_a_private_file(self):
         self.assertEqual(self.sign_in(), 'streamer')
-        self.assertEqual(self.twitch.calls[0][2], {'client_id': CLIENT_ID, 'scopes': 'chat:read chat:edit'})
+        self.assertEqual(self.twitch.calls[0][2], {'client_id': CLIENT_ID,
+                         'scopes': 'chat:read chat:edit channel:read:redemptions bits:read'})
         poll = self.twitch.calls[1]
         self.assertEqual((poll[1], poll[2]['grant_type'], poll[2]['device_code']),
                          (TOKEN_URL, DEVICE_GRANT, 'DEVICE-SECRET'))
@@ -127,6 +129,66 @@ class Session(Base):
             self.assertFalse(self.auth.signed_in())
 
 
+class Scopes(Base):
+    def test_a_new_sign_in_has_everything_and_keeps_the_user_id(self):
+        self.twitch.scopes = SCOPES.split()
+        self.sign_in()
+        self.assertEqual((self.auth.can_post(), self.auth.can_read_redemptions(), self.auth.can_read_bits()),
+                         (True, True, True))
+        self.assertEqual(self.auth.user_id(), '1234')
+        self.auth.refresh('access-SECRET-1')   # a refresh keeps both
+        self.assertEqual((self.auth.user_id(), self.auth.can_read_bits()), ('1234', True))
+
+    def test_an_old_sign_in_still_works_without_the_new_scopes(self):
+        self.sign_in()                         # the fake grants chat only
+        data = self.auth.store.load()
+        del data['user_id']                    # as an older bridge saved it
+        self.auth.store.save(data)
+        self.assertIsNone(self.auth.user_id())
+        self.assertEqual(self.auth.session(), ('access-SECRET-1', 'streamer'))
+        self.assertEqual((self.auth.can_post(), self.auth.can_read_redemptions(), self.auth.can_read_bits()),
+                         (True, False, False))
+        self.assertEqual(self.auth.user_id(), '1234')   # learned from validate
+
+    def test_signed_out_has_no_scopes(self):
+        self.assertEqual((self.auth.can_read_redemptions(), self.auth.can_read_bits(), self.auth.user_id()),
+                         (False, False, None))
+
+
+class Store(Base):
+    def test_the_file_is_not_deleted_or_replaced_while_being_read(self):
+        """Windows refuses both while the file is open, and status is read while the sign-in changes."""
+        store = self.auth.store
+        data = {'access_token': 'a', 'refresh_token': 'r'}
+        for change, name in ((store.delete, 'remove'), (lambda: store.save(data), 'replace')):
+            store.save(data)
+            reading, finish, open_now = threading.Event(), threading.Event(), []
+            load, real = json.load, getattr(os, name)
+
+            def slow_load(f):
+                open_now.append(1)
+                reading.set()
+                finish.wait(0.2)
+                result = load(f)
+                open_now.pop()
+                return result
+
+            def like_windows(*a):
+                if open_now:
+                    raise PermissionError(13, 'the file is in use')
+                real(*a)
+
+            with mock.patch('json.load', slow_load), mock.patch('os.' + name, like_windows):
+                reader = threading.Thread(target=store.load)
+                reader.start()
+                self.assertTrue(reading.wait(5))
+                try:
+                    change()
+                finally:
+                    finish.set()
+                    reader.join()
+
+
 class Plumbing(unittest.TestCase):
     def test_config_dir(self):
         self.assertEqual(default_config_dir({'APPDATA': os.path.abspath('/a')}, windows=True),
@@ -135,6 +197,28 @@ class Plumbing(unittest.TestCase):
                          os.path.join(os.path.abspath('/x'), 'tunic-picker-bridge'))
         self.assertEqual(default_config_dir({}, windows=False),
                          os.path.join(os.path.expanduser('~'), '.config', 'tunic-picker-bridge'))
+
+    def test_http_json_sends_json(self):
+        seen = []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_POST(self):
+                seen.append((self.headers['Content-Type'], self.headers['Client-Id'],
+                             json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+                self.send_response(202)
+                self.send_header('Content-Length', '2')
+                self.end_headers()
+                self.wfile.write(b'{}')
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        got = http_json('POST', 'http://127.0.0.1:%d/' % srv.server_address[1], headers={'Client-Id': 'c'},
+                        json_body={'a': {'b': 1}})
+        self.assertEqual(got, (202, {}))
+        self.assertEqual(seen, [('application/json', 'c', {'a': {'b': 1}})])
 
     def test_http_json_against_a_local_server(self):
         seen = []

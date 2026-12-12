@@ -185,18 +185,20 @@
   .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 10px;align-items:start}
   .rules>div{display:grid;gap:4px;align-content:end}
   .rules label{display:grid;gap:4px;color:var(--muted);font-size:12px}
-  .rules input[aria-invalid=true]{border-color:#e0a040}
-  .rules input:not([type=checkbox]){background:#0b110a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;width:100%;min-width:0}
+  .rules textarea{resize:vertical}
+  .rules input:not([type=checkbox]),.rules textarea{background:#0b110a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;width:100%;min-width:0}
+  .rules input[aria-invalid=true],.rules textarea[aria-invalid=true]{border-color:#e0a040}
   .checks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 10px;border:0;padding:0}
   .checks label{display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer}
   .checks input{width:18px;height:18px;accent-color:var(--gold);margin:0}
   .checks legend{color:var(--muted);font-size:12px;padding:0}
-  #chatErr,#chatReply.bad,.fstate.bad{color:#e0a040}
+  #chatErr,#chatReply.bad,#chatEvents.bad,#chatTips.bad,.fstate.bad{color:#e0a040}
   /* the state lines keep their room: text appearing must not move what is about to be clicked */
   .fstate{color:var(--muted);font-size:12px;line-height:18px}
   .rules .fstate,div.chat>.fstate{display:block;min-height:18px}
   #chatLog{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
   #chatLog li{border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
+  #chatLog .src{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:11px}
   #chatLog .out{color:var(--muted);font-size:12px}
   #chatLog li.ok .out{color:#5fd16a}
   #chatLog .sw{display:inline-block;width:14px;height:11px;border-radius:3px;margin-left:5px;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
@@ -331,12 +333,14 @@
           <button type="button" class="act" data-chat="logout">Sign out</button>
         </div>
         <p id="chatReply" role="status" hidden></p>
+        <p id="chatEvents" role="status" hidden></p>
+        <p id="chatTips" role="status" hidden></p>
         <p id="chatErr" role="alert" hidden></p>
         <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>viewers type <code id="chatCmd">!tunic red</code></span></label>
         <span class="fstate" data-state="enabled" role="status"></span>
+        <form id="chatForm" novalidate>
         <details id="chatRules">
           <summary>Chat rules</summary>
-          <form id="chatForm" novalidate>
             <div class="rules">
               <div><label>Command prefix <input name="prefix" spellcheck="false" autocomplete="off"></label><span class="fstate" data-state="prefix" role="status"></span></div>
               <div><label>Per-viewer cooldown (s) <input name="user_cooldown" type="number" min="0" step="any"></label><span class="fstate" data-state="user_cooldown" role="status"></span></div>
@@ -359,11 +363,35 @@
               </fieldset>
               <fieldset class="checks" id="chatKinds"><legend>Which refusals get a reply <span class="fstate" data-state="kinds" role="status"></span></legend></fieldset>
             </div>
-          </form>
         </details>
+        <details id="chatPoints">
+          <summary>Channel points, bits and tips</summary>
+          <p class="xsub">The chat rules (cooldowns, allowed tunics, limits) apply to these too.</p>
+          <fieldset class="checks"><legend>Channel points <span class="fstate" data-state="redemptions_enabled" role="status"></span></legend>
+            <label><input type="checkbox" name="redemptions_enabled"> Rewards change colors</label>
+          </fieldset>
+          <div class="rules">
+            <div><label>Rewards that count: titles or ids, one per line or comma separated <textarea name="redemption_rewards" rows="3" spellcheck="false" placeholder="Change tunic color"></textarea></label><span class="fstate" data-state="redemption_rewards" role="status"></span></div>
+          </div>
+          <fieldset class="checks"><legend>Bits <span class="fstate" data-state="bits_enabled" role="status"></span></legend>
+            <label><input type="checkbox" name="bits_enabled"> Cheers change colors</label>
+          </fieldset>
+          <div class="rules">
+            <div><label>Minimum bits per cheer <input name="bits_min" type="number" min="1" step="1"></label><span class="fstate" data-state="bits_min" role="status"></span></div>
+          </div>
+          <div id="chatTipRules">
+            <fieldset class="checks"><legend>StreamElements tips <span class="fstate" data-state="tips_enabled" role="status"></span></legend>
+              <label><input type="checkbox" name="tips_enabled"> Tips change colors</label>
+            </fieldset>
+            <div class="rules">
+              <div><label>Minimum tip amount <input name="tips_min" type="number" min="0" step="any"></label><span class="fstate" data-state="tips_min" role="status"></span></div>
+            </div>
+          </div>
+        </details>
+        </form>
         <b>Recent requests</b>
-        <p class="xsub" id="chatNone">No chat requests yet.</p>
-        <ul id="chatLog" aria-label="Recent chat requests"></ul>
+        <p class="xsub" id="chatNone">No requests yet.</p>
+        <ul id="chatLog" aria-label="Recent requests"></ul>
       </div>
     </div>
     </div>

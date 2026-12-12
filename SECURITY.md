@@ -37,14 +37,14 @@ CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`,
 |---|---|
 | `GET /status`, `/state` | Whether the game is connected; last colours sent |
 | `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
-| `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:112`) |
+| `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:148`) |
 | `POST /twitch/login` | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
-| `POST /twitch/logout` | Deletes the saved token and disconnects chat |
-| `POST /twitch/connect`, `/disconnect` | Start/stop reading chat |
-| `GET/PUT /chat/config` | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`) |
-| `GET /chat/recent` | Recent chat commands, with usernames |
+| `POST /twitch/logout` | Deletes the saved Twitch token and disconnects chat, channel points, bits and tips |
+| `POST /twitch/connect`, `/disconnect` | Start/stop reading chat and, if turned on, channel point redemptions, bits cheers and StreamElements tips |
+| `GET/PUT /chat/config` | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits, whether tips count and from what amount) |
+| `GET /chat/recent` | Recent chat commands, reward redemptions, bits cheers and tips, with usernames (for tips, the name the tipper typed), what they typed, the bits cheered and the tip amounts |
 
-The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not serve them (verified: 404). No endpoint returns or accepts a Twitch token.
+The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not serve them (verified: 404). No endpoint returns or accepts a Twitch or StreamElements token.
 
 **Protects against:** a web page on a normal site (`https://evil.example`) cannot read or change anything through a browser: reads and writes both carry or imply an `Origin` and are refused (`tests/test_twitch_http.py::test_other_sites_are_refused_before_anything_happens`). Preflights from foreign origins get 403. Loopback-only binding keeps other machines out.
 
@@ -63,12 +63,18 @@ The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not
 | Start a Twitch sign-in | Yes, but the attacker can't approve it: the user must enter the code on twitch.tv |
 | Read the Twitch token | **No** via HTTP. Only a local process that can read the file (below) |
 | Replace the Twitch token with the attacker's | **No** via HTTP. `login` only starts the user-approved flow |
+| Read or replace the StreamElements token | **No** via HTTP: it is only entered and deleted on the command line |
+| Turn tips on or lower the minimum tip (`PUT /chat/config`) | **Yes**; cooldowns can be loosened the same way |
 | Reach the settings (ports, autostart) | **No** from the browser or another port; yes for a local process, which can already run programs as you |
 | Write other game memory | **No** through the bridge (fixed addresses, colour values only). A local process can talk to RetroArch's UDP port directly with no bridge |
 
 ### Where the Twitch token lives
 
-`<config dir>/twitch_token.json`, in `%APPDATA%\tunic-picker-bridge` or `~/.config/tunic-picker-bridge` (`bridge/twitch_auth.py:47-67`, `--config-dir`). `write_private_json` creates the folder `0700` and the file `0600` and replaces it atomically; I checked both modes. On Windows those modes mean little: the file relies on your user profile's default permissions. The token is a public-client token with `chat:read chat:edit` only (no secret, 30-day refresh), never logged or returned by any route (`test_sign_in_connect_logout_without_leaking_tokens`). A process running as you can read it; that is the same trust boundary as your other files.
+`<config dir>/twitch_token.json`, in `%APPDATA%\tunic-picker-bridge` or `~/.config/tunic-picker-bridge` (`bridge/twitch_auth.py:47-67`, `--config-dir`). `write_private_json` creates the folder `0700` and the file `0600` and replaces it atomically; I checked both modes. On Windows those modes mean little: the file relies on your user profile's default permissions. The token is a public-client token with `chat:read chat:edit channel:read:redemptions bits:read` only: read and send chat, read channel point redemptions and bits (no secret, 30-day refresh; the file also holds your account name, numeric id and those scopes), never logged or returned by any route (`test_sign_in_connect_logout_without_leaking_tokens`). A process running as you can read it; that is the same trust boundary as your other files.
+
+### Where the StreamElements token lives
+
+Only if you save one for tips: `<config dir>/streamelements_token.json`, written by the same `write_private_json` (`0700` folder, `0600` file; the same caveat on Windows). It is typed at a hidden prompt (`--streamelements-login`) and deleted with `--streamelements-logout`. No HTTP route accepts, returns or deletes it; status only says `has_token`. It is sent only to `astro.streamelements.com` over TLS, and errors never include it or the server's reply text (`tests/test_tips.py`). StreamElements doesn't document what an overlay token or JWT may do, so treat it as a password to that account and reset it there if it leaks. Tip messages come from strangers: they are only ever parsed as a colour command, and the tipper's name never grants mod rights.
 
 ### `tools/live_bridge.py`
 
