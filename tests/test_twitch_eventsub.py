@@ -1,7 +1,7 @@
 import contextlib, io, json, os, tempfile, time, unittest
 
 from bridge.twitch_auth import CLIENT_ID, SCOPES, TokenStore, TwitchAuth
-from bridge.twitch_eventsub import PING, PONG, TwitchEventSub, parse_time
+from bridge.twitch_eventsub import MOCK_ENV, PING, PONG, TwitchEventSub, effective_version, mock_server, parse_time
 from tests.twitch_fakes import FakeEventSub, FakeHelix, FakeOAuth, frame, hype_train, until
 
 REDEEM = 'channel.channel_points_custom_reward_redemption.add'
@@ -356,6 +356,21 @@ class Times(unittest.TestCase):
         self.assertEqual(parse_time('1970-01-02T00:00:01.634234626Z'), 86401)
         self.assertIsNone(parse_time(None))
         self.assertIsNone(parse_time('soon'))
+
+
+class MockServer(unittest.TestCase):
+    def test_off_unless_a_loopback_host_and_port_is_given(self):
+        self.assertIsNone(mock_server({}))
+        for value in ('', '8791', 'eventsub.wss.twitch.tv:443', '10.0.0.5:8791', '127.0.0.1:0', '127.0.0.1:x'):
+            self.assertIsNone(mock_server({MOCK_ENV: value}), value)
+        self.assertEqual(mock_server({MOCK_ENV: '127.0.0.1:8791'}), ('127.0.0.1', 8791))
+        self.assertEqual(mock_server({MOCK_ENV: ' localhost:9 '}), ('localhost', 9))
+
+    def test_the_mock_gets_hype_train_v1_and_real_twitch_v2(self):
+        mock = ('127.0.0.1', 8791)
+        self.assertEqual(effective_version('channel.hype_train.begin', '2', mock), '1')
+        self.assertEqual(effective_version('channel.hype_train.begin', '2', None), '2')
+        self.assertEqual(effective_version('channel.cheer', '1', mock), '1')
 
 
 if __name__ == '__main__':
