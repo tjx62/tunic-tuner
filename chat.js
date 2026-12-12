@@ -12,7 +12,7 @@
     $('chatKinds').appendChild(label);
   });
   var config = null, saver = null, logKey = '', fades = {};
-  var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'redemption_rewards', 'bits_min', 'tips_min'];
+  var TEXT = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'redemption_rewards', 'bits_min', 'tips_min', 'hype_train_speed', 'hype_train_offset'];
   var PATHS = { login: '/twitch/login', cancel: '/twitch/logout', logout: '/twitch/logout',
                 connect: '/twitch/connect', disconnect: '/twitch/disconnect' };
 
@@ -29,6 +29,43 @@
   }
 
   function showError(text) { $('chatErr').textContent = text || ''; $('chatErr').hidden = !text; }
+
+  /* the hype train line, the test button, and the preview's rainbow */
+  var rainbow = null, rainbowAt = 0, frame = 0, picked = false;
+  function paintHype(status) {
+    var h = C.hypeView(status), el = $('chatHypeState'), t = h.text;
+    $('chatHype').hidden = !h.show;
+    if (el.textContent !== t) el.textContent = t;
+    el.className = 'xsub' + (h.kind === 'active' || h.kind === 'test' ? ' ok' : '');
+    $('chatHypeTest').disabled = !h.test;
+    rainbow = status && status.hype_rainbow && status.hype_rainbow.running ? status.hype_rainbow : null;
+    rainbowAt = Date.now();
+    if (rainbow && !frame) frame = requestAnimationFrame(spin);
+    if (!rainbow) endPreview();
+  }
+  /* smooth: the last polled hue moved on by speed, about 20 times a second */
+  var lastPaint = 0;
+  function spin(ts) {
+    frame = 0;
+    if (!rainbow) return;
+    if (ts - lastPaint >= 50 && window.__tunicApply) {
+      lastPaint = ts; picked = true;
+      window.__tunicApply(C.rainbowHex(rainbow, rainbowAt, Date.now()));
+    }
+    frame = requestAnimationFrame(spin);
+  }
+  /* back to the picked color */
+  function endPreview() {
+    if (!picked) return;
+    picked = false;
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    if (window.__tunicApply && window.__pendingTunic) window.__tunicApply(window.__pendingTunic);
+  }
+  $('chatHypeTest').addEventListener('click', function () {
+    var b = this, mine = run; b.disabled = true; showError('');
+    call('POST', '/twitch/hype-test').catch(function (err) { if (mine === run) showError(err.message); })
+      .then(function () { poll(mine); });
+  });
 
   function paintStatus(reach, status) {
     var v = C.statusView(reach, status), s = $('chatState');
@@ -51,6 +88,7 @@
       var a = $('chatLink');
       if (v.code.url) a.href = v.code.url; else a.removeAttribute('href');
     }
+    paintHype(status);
     [].forEach.call(box.querySelectorAll('[data-chat]'), function (b) { b.hidden = v.buttons.indexOf(b.dataset.chat) < 0; });
   }
 
@@ -71,6 +109,9 @@
     TEXT.forEach(function (k) {
       if (!busy(k) && document.activeElement !== el[k]) el[k].value = f[k];
     });
+    if (!busy('hype_train_rainbow')) el.hype_train_rainbow.checked = f.hype_train_rainbow;
+    if (!busy('hype_train_during')) el.hype_train_during.value = f.hype_train_during;
+    $('chatHypeRules').hidden = c.hype_train_speed === undefined;   /* an older bridge */
     ['mods_only', 'block_dark', 'reply_on_errors', 'reply_on_success', 'redemptions_enabled', 'bits_enabled', 'tips_enabled'].forEach(function (k) {
       if (!busy(k)) el[k].checked = f[k];
     });
@@ -92,7 +133,9 @@
              tunics: tunics, block_dark: el.block_dark.checked,
              redemptions_enabled: el.redemptions_enabled.checked, redemption_rewards: el.redemption_rewards.value,
              bits_enabled: el.bits_enabled.checked, bits_min: el.bits_min.value,
-             tips_enabled: el.tips_enabled.checked, tips_min: el.tips_min.value };
+             tips_enabled: el.tips_enabled.checked, tips_min: el.tips_min.value,
+             hype_train_rainbow: el.hype_train_rainbow.checked, hype_train_speed: el.hype_train_speed.value,
+             hype_train_offset: el.hype_train_offset.value, hype_train_during: el.hype_train_during.value };
   }
 
   /* the line next to a setting: Saving…, Saved, or what is wrong */
@@ -150,7 +193,7 @@
         saver.retry();
       });
     }).catch(function (e) {
-      if (mine === run) paintStatus(e.status === 404 ? 'old' : 'down', null);
+      if (mine === run) paintStatus(e.status === 404 ? 'old' : 'down', null);   /* also ends the preview's rainbow */
     }).then(function () {
       if (mine === run) { clearTimeout(timer); timer = setTimeout(function () { poll(mine); }, POLL_MS); }
     });
@@ -159,6 +202,7 @@
   /* Live ticked or unticked, or another bridge address: start over */
   function restart() {
     run++; clearTimeout(timer);
+    rainbow = null; endPreview();
     if (saver) saver.stop();
     logKey = ''; saver = newSaver();
     enabled.disabled = true;

@@ -249,3 +249,40 @@ const fail = (message, status) => Object.assign(new Error(message), { status });
   assert.strictEqual(r.puts.length, 0);
   console.log('chat_logic: all tests passed');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// ---- hype train settings, status line and preview rainbow ----
+{
+  const hc = { ...config, hype_train_rainbow: true, hype_train_speed: 0.2, hype_train_offset: 0, hype_train_during: 'after' };
+  const hf = C.formFromConfig(hc);
+  assert.deepStrictEqual([hf.hype_train_rainbow, hf.hype_train_speed, hf.hype_train_offset, hf.hype_train_during], [true, '0.2', '0', 'after']);
+  const out = C.applyFields(hc, { ...hf, hype_train_rainbow: false, hype_train_speed: ' 0.5 ', hype_train_offset: '120', hype_train_during: 'ignore' }, C.FIELDS);
+  assert.deepStrictEqual([out.hype_train_rainbow, out.hype_train_speed, out.hype_train_offset, out.hype_train_during], [false, 0.5, 120, 'ignore']);
+  assert.strictEqual(C.applyFields(hc, { ...hf, hype_train_during: 'x' }, ['hype_train_during']).hype_train_during, 'after');
+  // an older bridge does not get settings it doesn't know
+  assert.ok(!('hype_train_speed' in C.applyFields(config, { ...hf, hype_train_speed: '0.5' }, ['hype_train_speed'])));
+  for (const v of ['', 'x', '0.01', '2']) assert.ok(C.fieldError({ ...hf, hype_train_speed: v }, 'hype_train_speed'), v);
+  for (const v of ['0.05', '1.5', '1']) assert.strictEqual(C.fieldError({ ...hf, hype_train_speed: v }, 'hype_train_speed'), null, v);
+  for (const v of ['-1', '361', '']) assert.ok(C.fieldError({ ...hf, hype_train_offset: v }, 'hype_train_offset'), v);
+  assert.strictEqual(C.fieldError({ ...hf, hype_train_offset: '360' }, 'hype_train_offset'), null);
+
+  const hv = (r, t, extra) => C.hypeView({ hype_rainbow: r, hype_train: t || { active: false }, ...extra });
+  assert.strictEqual(C.hypeView({}).show, false);
+  assert.deepStrictEqual([hv({ running: false }).kind, hv({ running: false }).test], ['off', true]);
+  assert.deepStrictEqual([hv({ running: true, test: false, level: 3 }).text, hv({ running: true, test: false, level: 3 }).test], ['Hype train rainbow running · level 3', false]);
+  assert.deepStrictEqual([hv({ running: true, test: true, level: 2 }).kind, hv({ running: true, test: true }).test], ['test', true]);
+  assert.strictEqual(hv({ running: false }, { active: true, level: 4 }).kind, 'wait');
+
+  assert.strictEqual(C.hueHex(0), '#ff0000');
+  assert.strictEqual(C.hueHex(120), '#00ff00');
+  assert.strictEqual(C.hueHex(240), '#0000ff');
+  assert.strictEqual(C.hueHex(-120), '#0000ff');
+  assert.strictEqual(C.hueHex(60), '#ffff00');
+  assert.strictEqual(C.hueHex(360), '#ff0000');
+  // 0.25 cycles a second for one second = 90 degrees
+  assert.strictEqual(C.rainbowHex({ running: true, hue: 30, speed: 0.25 }, 1000, 2000), C.hueHex(120));
+  assert.strictEqual(C.rainbowHex({ running: true, hue: 0, speed: 1 }, 1000, 1000), '#ff0000');
+  assert.strictEqual(C.rainbowHex({ running: false, hue: 0, speed: 1 }, 0, 0), null);
+  assert.strictEqual(C.rainbowHex(null, 0, 0), null);
+  // a stale sample stops moving after 5 s
+  assert.strictEqual(C.rainbowHex({ running: true, hue: 0, speed: 0.05 }, 0, 5000), C.rainbowHex({ running: true, hue: 0, speed: 0.05 }, 0, 99000));
+}

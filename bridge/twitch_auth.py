@@ -13,10 +13,11 @@ Network trouble raises OSError; a refused or missing sign-in raises AuthError. N
 import json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 CLIENT_ID = 'pial8t7cv37ylynt64sliv2p3sxv6u'   # the app's public Client ID, not a secret
-SCOPES = 'chat:read chat:edit channel:read:redemptions bits:read'
+SCOPES = 'chat:read chat:edit channel:read:redemptions bits:read channel:read:hype_train'
 POST_SCOPE = 'chat:edit'   # sign-ins made before replies existed lack it: they can only read
 REDEMPTIONS_SCOPE = 'channel:read:redemptions'   # older sign-ins lack these two: chat still works
 BITS_SCOPE = 'bits:read'
+HYPE_TRAIN_SCOPE = 'channel:read:hype_train'   # sign-ins made before hype trains lack it
 DEVICE_URL = 'https://id.twitch.tv/oauth2/device'
 TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 VALIDATE_URL = 'https://id.twitch.tv/oauth2/validate'

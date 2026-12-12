@@ -195,6 +195,7 @@
   #chatErr,#chatReply.bad,#chatEvents.bad,#chatTips.bad,.fstate.bad{color:#e0a040}
   /* the state lines keep their room: text appearing must not move what is about to be clicked */
   .fstate{color:var(--muted);font-size:12px;line-height:18px}
+  #chatHypeState.ok{color:var(--ok,#6cc070)}
   .rules .fstate,div.chat>.fstate{display:block;min-height:18px}
   #chatLog{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
   #chatLog li{border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
@@ -337,6 +338,10 @@
         <p id="chatReply" role="status" hidden></p>
         <p id="chatEvents" role="status" hidden></p>
         <p id="chatTips" role="status" hidden></p>
+        <div id="chatHype" hidden>
+          <p id="chatHypeState" role="status" class="xsub"></p>
+          <div class="btnrow"><button type="button" class="act" id="chatHypeTest">Test hype train (20 s)</button></div>
+        </div>
         <p id="chatErr" role="alert" hidden></p>
         <label class="syncrow"><input type="checkbox" id="chatEnabled" disabled> <b>Let chat change colors</b> <span>viewers type <code id="chatCmd">!tunic red</code></span></label>
         <span class="fstate" data-state="enabled" role="status"></span>
@@ -388,6 +393,18 @@
             <div class="rules">
               <div><label>Minimum tip amount <input name="tips_min" type="number" min="0" step="any"></label><span class="fstate" data-state="tips_min" role="status"></span></div>
             </div>
+          </div>
+        </details>
+        <details id="chatHypeRules">
+          <summary>Hype train rainbow</summary>
+          <p class="xsub">While a Twitch hype train runs, the tunics cycle through a rainbow in your game, and the preview follows. The colors you picked come back when it ends.</p>
+          <fieldset class="checks"><legend>Rainbow <span class="fstate" data-state="hype_train_rainbow" role="status"></span></legend>
+            <label><input type="checkbox" name="hype_train_rainbow"> Rainbow tunics during a hype train</label>
+          </fieldset>
+          <div class="rules">
+            <div><label>Speed (cycles per second, 0.05 to 1.5) <input name="hype_train_speed" type="number" min="0.05" max="1.5" step="any"></label><span class="fstate" data-state="hype_train_speed" role="status"></span></div>
+            <div><label>Tunic hue offset (degrees, 0 = all the same) <input name="hype_train_offset" type="number" min="0" max="360" step="any"></label><span class="fstate" data-state="hype_train_offset" role="status"></span></div>
+            <div><label>Commands during a train <select name="hype_train_during"><option value="after">Apply the latest after the train ends</option><option value="ignore">Ignore them</option></select></label><span class="fstate" data-state="hype_train_during" role="status"></span></div>
           </div>
         </details>
         </form>

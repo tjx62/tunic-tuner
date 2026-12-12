@@ -188,8 +188,9 @@ class WSPeer:
         self.send('session_welcome', {'session': {'id': session_id, 'status': 'connected',
                                                   'keepalive_timeout_seconds': keepalive}})
 
-    def notify(self, kind, event, **extra):
-        self.send('notification', {'subscription': {'type': kind}, 'event': event}, **extra)
+    def notify(self, kind, event, version=None, **extra):
+        subscription = {'type': kind} if version is None else {'type': kind, 'version': version}
+        self.send('notification', {'subscription': subscription, 'event': event}, **extra)
 
     count = 0
 
@@ -206,6 +207,15 @@ def cheer(message, bits=100, user='viewer', user_id='42'):
     return {'is_anonymous': user is None, 'user_id': user and user_id, 'user_login': user,
             'user_name': user and user.title(), 'broadcaster_user_id': '1234', 'broadcaster_user_login': 'streamer',
             'message': message, 'bits': bits}
+
+
+def hype_train(kind='begin', level=1, progress=200, goal=500, total=200, train='regular'):
+    """The event of channel.hype_train.<kind> v2 (begin, progress or end), as far as the bridge reads it."""
+    event = {'id': 'train-1', 'broadcaster_user_id': '1234', 'broadcaster_user_login': 'streamer', 'level': level,
+             'total': total, 'started_at': '2026-12-01T10:00:00.000000000Z', 'type': train, 'is_shared_train': False}
+    if kind == 'end':
+        return dict(event, ended_at='2026-12-01T10:05:00.000000000Z', cooldown_ends_at='2026-12-01T11:05:00Z')
+    return dict(event, progress=progress, goal=goal, expires_at='2026-12-01T10:05:00.000000000Z')
 
 
 def astro_subscribed(peer, room='channel-1'):
