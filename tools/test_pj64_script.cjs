@@ -6,11 +6,16 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'mods', 'project64', '
 const BASE = 0x800F8128;
 const VANILLA = [30, 105, 27, 100, 20, 0, 0, 60, 100];
 const OOT12 = { id: 'ZL', countryCode: 'E', version: 2 };
+const MARK = [0x06, 0x02, 0x59, 0x18, 0x06, 0x02, 0x5a, 0x60];   // what follows the tunics in a loaded game
 
 function project64() {
   const ram = {};
   const p = { sockets: [], timeouts: [], logs: [], writes: 0 };
-  p.loadGame = () => VANILLA.forEach((b, i) => { ram[BASE + i] = b; });   // also what a reset does
+  p.loadGame = () => {   // also what a reset ends with
+    VANILLA.forEach((b, i) => { ram[BASE + i] = b; });
+    MARK.forEach((b, i) => { ram[BASE + 20 + i] = b; });
+  };
+  p.boot = () => VANILLA.concat(Array(19).fill(0)).forEach((_, i) => { ram[BASE + i] = 0x5a; });   // booting
   p.table = () => VANILLA.map((_, i) => ram[BASE + i]);
   p.loadGame();
   function Socket() {
@@ -55,6 +60,16 @@ p.tick();
 assert.strictEqual(p.writes, before);
 
 // a game reset brings the game's colors back; the next tick puts ours again
+p.loadGame();
+p.tick();
+assert.deepStrictEqual(p.table(), [0xd0, 0x18, 0x18, 1, 2, 3, 0xe0, 0x40, 0xe0]);
+
+// while the game boots after a reset, the console checksums this memory: nothing is written until the game is back
+p.boot();
+before = p.writes;
+p.tick();
+p.send('set goron 010203\n');
+assert.strictEqual(p.writes, before);
 p.loadGame();
 p.tick();
 assert.deepStrictEqual(p.table(), [0xd0, 0x18, 0x18, 1, 2, 3, 0xe0, 0x40, 0xe0]);

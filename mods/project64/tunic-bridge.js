@@ -18,6 +18,21 @@ var APPLY_MS = 100;       // how often kept colors are checked
 var BASE = 0x800F8128;    // 3 bytes R,G,B per tunic. PJ64 addresses are the N64's own: no word swapping
 var TUNICS = ['kokiri', 'goron', 'zora'];
 
+// The first bytes of the game's table of boot models, 20 bytes after the tunics. They are only there once the game
+// is loaded. While it boots (also after a reset) other data sits here, which the console's boot code checksums:
+// writing then leaves a black screen.
+var MARK = BASE + 20;
+var MARK_BYTES = [0x06, 0x02, 0x59, 0x18, 0x06, 0x02, 0x5A, 0x60];
+
+function tableLoaded() {
+    for (var i = 0; i < MARK_BYTES.length; i++) {
+        if (mem.u8[MARK + i] !== MARK_BYTES[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 var wanted = {};          // tunic -> { rgb: [r, g, b], keep: true|false }
 var socket = null;
 var connected = false;
@@ -39,7 +54,7 @@ function rightGame() {
 
 function apply() {
     try {
-        if (!rightGame()) {
+        if (!rightGame() || !tableLoaded()) {
             return;
         }
         TUNICS.forEach(function (tunic, n) {
