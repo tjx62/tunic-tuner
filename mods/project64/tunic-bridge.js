@@ -25,7 +25,7 @@ var wrongGame = false;    // already said so
 
 function rightGame() {
     var rom = pj64.romInfo;   // null when no ROM is loaded
-    if (!rom) {
+    if (!rom || (!rom.id && !rom.name)) {   // blank while a ROM is being opened or closed
         wrongGame = false;
         return false;
     }

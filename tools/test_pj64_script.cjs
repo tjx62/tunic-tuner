@@ -81,7 +81,21 @@ for (const rom of [{ id: 'ZL', countryCode: 'E', version: 0 }, { id: 'ZL', count
   assert.strictEqual(p.writes, 0, JSON.stringify(rom));
   assert.strictEqual(p.logs.filter((m) => m.includes('not Ocarina')).length, rom ? 1 : 0);
 }
+// while a ROM is being opened or closed Project64 4.0 reports an empty ROM, not none: that is not "another game"
+p = project64();
+p.pj64.romInfo = { id: '', countryCode: '', version: 0, name: '' };
+p.send('set kokiri 000000\n');
+p.tick();
+assert.strictEqual(p.writes, 0);
+assert.strictEqual(p.logs.filter((m) => m.includes('not Ocarina')).length, 0);
+p.pj64.romInfo = OOT12;
+p.tick();
+assert.deepStrictEqual(p.table().slice(0, 3), [0, 0, 0]);
+
 // ...and the color waits for the right game
+p = project64();
+p.pj64.romInfo = null;
+p.send('set kokiri 000000\n');
 p.pj64.romInfo = OOT12;
 p.tick();
 assert.deepStrictEqual(p.table().slice(0, 3), [0, 0, 0]);
