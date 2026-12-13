@@ -8,7 +8,7 @@
 #   shot <title regex> <png>    PrintWindow of one window
 #   console                     text of the Scripts window's console
 #   script <name> run|stop      select a script in the Scripts window and press Run/Stop
-#   autorun <name>              right-click > Autorun... > Yes for a script
+#   autorun <name> [png]        right-click > Autorun... > Add > OK for a script (png: the dialog, before OK)
 #   click <title regex> <text>  press the button with that text in a window
 #   close                       close the main window
 param([Parameter(Mandatory = $true)][string]$Action, [string]$A, [string]$B)
@@ -36,6 +36,7 @@ public class W {
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] public static extern IntPtr SendText(IntPtr h, uint msg, IntPtr w, StringBuilder l);
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+    [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     public struct RECT { public int Left, Top, Right, Bottom; }
@@ -139,8 +140,21 @@ switch ($Action) {
     }
     'autorun' {
         $sel = Select-Script $A
-        # WM_COMMAND with the popup's Autorun item, then answer the confirmation dialog
-        "selected $A"
+        # 40121 = the script list's right-click "Autorun..." command (ID_POPUP_AUTORUN)
+        [W]::PostMessage($sel.dialog, 0x111, [IntPtr]40121, [IntPtr]::Zero) | Out-Null
+        Start-Sleep -Seconds 1
+        $windows = [W]::Top($proc.Id)
+        $dlg = Find-Window '^Autorun scripts$'
+        if (-not $dlg) { 'the Autorun dialog did not open'; exit 1 }
+        $found = @{}
+        $cb = [W+EnumProc] { param($c, $p) if ([W]::Text($c) -eq 'Add') { $found.add = $c }; return $true }
+        [W]::EnumChildWindows($dlg, $cb, [IntPtr]::Zero) | Out-Null
+        # Add's command, sent to the dialog: the button itself stays greyed until a list has the keyboard focus
+        [W]::PostMessage($dlg, 0x111, [IntPtr][W]::GetDlgCtrlID($found.add), [IntPtr]::Zero) | Out-Null
+        Start-Sleep -Seconds 1
+        if ($B) { Save-Shot $dlg $B }
+        [W]::PostMessage($dlg, 0x111, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+        "added $A to Autorun"
     }
     'click' {
         $h = Find-Window $A
