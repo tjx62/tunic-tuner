@@ -1,0 +1,9 @@
+# Ship of Harkinian
+
+Same bridge, same Live box: pick **Ship of Harkinian** in the *Game* list.
+1. Start the bridge on the machine where SoH runs: `python tools/live_bridge.py`. Besides the browser port (8814) it **listens on `127.0.0.1:43384`** (`--sail-port` to change, `0` to turn off).
+2. In SoH (9.x) open the menu and turn on **Network > Sail > Enable**. SoH's Sail remote is a TCP *client* that connects to that port (CVars `gRemote.Sail.Host` / `gRemote.Sail.Port` / `gRemote.Sail.Enabled`). The app shows *Waiting for SoH* until it connects, then *Connected to Ship of Harkinian*. If SoH was started first it keeps retrying; if you restart SoH it reconnects and gets the current colors again.
+3. Tick **Live**. Dragging the picker sends, per tunic, `set gCosmetics.Link.KokiriTunic.Value #RRGGBBFF` and `set gCosmetics.Link.KokiriTunic.Changed 1` (same for `GoronTunic`, `ZoraTunic`) as NUL-terminated JSON. Same / per-tunic mode is followed. Colors are throttled and coalesced (latest wins). Unticking Live sets `Changed 0`, so the vanilla colors come back.
+- **Running Crowd Control too?** It also uses port 43384 by default. Move Sail to another port, for example 43386: set SoH's `gRemote.Sail.Port` to `43386` and start the bridge with `python tools/live_bridge.py --sail-port 43386`.
+- SoH gets the exact picker hex: it renders the tunic's color directly, so none of the N64 conversion is needed.
+- **Docker setup** (compose project `tunic-picker`, app on `http://localhost:8812`): the bridge is *not* in the container. The game runs on the Windows host, so run the bridge on the Windows host too (`python tools/live_bridge.py`); your browser reaches it at `http://127.0.0.1:8814` and SoH connects to `127.0.0.1:43384`, both on the same host. If the game runs in WSL or another machine, start the bridge with `--bind 0.0.0.0` and point SoH's Sail host (`gRemote.Sail.Host`) at the bridge machine.

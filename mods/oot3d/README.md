@@ -16,7 +16,7 @@ Supported: **Europe** (`0004000000033600`) and **USA (Rev 1)** (`000400000003350
    - Europe: [`patch/0004000000033600/code.ips`](patch/0004000000033600/code.ips)
    - USA (Rev 1): [`patch/0004000000033500/code.ips`](patch/0004000000033500/code.ips)
 3. Close the game and start it again. **Start from the in-game save, not a save state** made without the mod: a save state brings back the unpatched game.
-4. Use the bridge as usual ([main README](../../README.md#live-update-in-azahar-3ds)). Once you are in the game, `/status` shows `"mode": "mod"` (without the mod: `"mode": "repaint"`).
+4. Use the bridge as usual ([Azahar setup](../../docs/Azahar.md)). Once you are in the game, `/status` shows `"mode": "mod"` (without the mod: `"mode": "repaint"`).
 
 To remove it, delete the `code.ips` and restart the game.
 
