@@ -48,7 +48,7 @@ def speed_factor(level, progress=None, goal=None):
 
 
 class HypeTrain:
-    """config(): the current chat_rules.Config. target(): the game now ('retroarch'|'soh'|'azahar') or None.
+    """config(): the current chat_rules.Config. target(): the game now ('retroarch'|'soh'|'azahar'|'pj64') or None.
     run(action, target): applies a chat Action to the game. vanilla: the game's own colors, for RetroArch."""
 
     def __init__(self, core, config, target, run, vanilla, clock=time.monotonic, sleep=time.sleep, threaded=True):
@@ -165,7 +165,7 @@ class HypeTrain:
         if target is None:
             return   # nothing was written
         had = before['colors'] if before['target'] == target else {}
-        if target in ('soh', 'azahar'):
+        if target in ('soh', 'azahar', 'pj64'):
             self.core.restore(target)
             if had:
                 self.core.apply(had, target)

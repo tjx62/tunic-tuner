@@ -1,4 +1,4 @@
-// node tools/test_picker_link.cjs  — the picker's live panel: the app download link, and the Azahar target.
+// node tools/test_picker_link.cjs  — the picker's live panel: the app download link, and the Azahar, Project64 and RetroArch targets.
 // Runs index.html's own "Live update" script against a fake page and a fake fetch.
 const assert = require('assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -43,7 +43,7 @@ function page(reply, target) {
 }
 
 (async () => {
-  for (const target of ['soh', 'retroarch', 'azahar']) {
+  for (const target of ['soh', 'retroarch', 'pj64', 'azahar']) {
     const p = page(null, target);
     await p.tick(true);
     assert.strictEqual(p.els.liveStatus.textContent, 'Bridge not found (start tools/live_bridge.py)');
@@ -63,9 +63,53 @@ function page(reply, target) {
   console.log('ok: picker download link');
   await azahar();
   console.log('ok: picker Azahar target');
+  await pj64();
+  console.log('ok: picker Project64 target');
   await retroarch();
   console.log('ok: picker RetroArch status');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+async function pj64() {
+  assert.ok(html.includes('<option value="pj64">Project64</option>'));
+  assert.ok(/n64:\['soh','ra','pj64',/.test(html), 'the N64 version offers Project64');
+  assert.ok(!/'3ds':\[[^\]]*'pj64'/.test(html), 'the 3DS version does not');
+  const p = page({ bridge: true, pj64: false, retroarch: true }, 'pj64');
+  const status = () => p.els.liveStatus.textContent;
+  await p.tick(true);
+  assert.strictEqual(status(), 'Project64 not found (in 4.x: Debugger > Scripts, run tunic-bridge.js)');
+  assert.deepStrictEqual(p.state.posts, [], 'nothing sent with no Project64');
+  p.state.reply = { bridge: true, pj64: true };
+  await p.poll();
+  assert.strictEqual(status(), 'Connected to Project64');
+  assert.strictEqual(p.els.liveStatus.className, 'ok');
+  await p.poll();
+  assert.deepStrictEqual(p.state.posts, ['/colors?target=pj64'], 'sent once');
+  p.state.reply = { bridge: true };
+  await p.poll();
+  assert.strictEqual(status(), 'This bridge has no Project64 support (update it)');
+
+  // unticking Live restores, and so does the button
+  p.state.reply = { bridge: true, pj64: true };
+  p.state.posts.length = 0;
+  await p.tick(false);
+  assert.deepStrictEqual(p.state.posts, ['/restore?target=pj64']);
+  await p.tick(true);
+  p.state.posts.length = 0;
+  await p.restore();
+  assert.strictEqual(p.els.liveOn.checked, false);
+  assert.deepStrictEqual(p.state.posts, ['/restore?target=pj64']);
+  assert.strictEqual(status(), "Off. The game's own colors are back");
+
+  // switching game while Live is on restores the one being left
+  const change = async (to) => { p.els.liveTarget.value = to; p.els.liveTarget.listeners.change(); await new Promise((r) => setTimeout(r, 5)); };
+  await p.tick(true);
+  p.state.posts.length = 0;
+  await change('retroarch');
+  assert.ok(p.state.posts.includes('/restore?target=pj64'), p.state.posts.join());
+  p.state.posts.length = 0;
+  await change('pj64');
+  assert.ok(!p.state.posts.some((u) => u.startsWith('/restore')), 'RetroArch has nothing to restore');
+}
 
 async function azahar() {
   assert.ok(html.includes('<option value="azahar">Azahar (3DS)</option>'));
