@@ -12,8 +12,9 @@ Tunic Tuner has no cloud service. Everything that listens is on your own machine
 |---|---|---|
 | Bridge HTTP API (`tools/live_bridge.py`) | `127.0.0.1:8814` (`--bind` can change it) | `tools/live_bridge.py:67`, `bridge/http_api.py` |
 | Desktop app (`app/`): the same API plus a settings page | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
-| Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py:89-92` |
-| RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py:11-18` |
+| Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py`, `class Sail` |
+| Project64 script connects here (the bridge only sends it colours) | `127.0.0.1:8815` TCP | `bridge/outputs.py`, `class Pj64` |
+| RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py`, `class RetroArch` |
 | Azahar RPC server (the bridge is the client) | Azahar itself listens on **all interfaces**, UDP `45987`, no password; off by default | `bridge/outputs.py`, `class Azahar` |
 
 Docker's `8812` only serves the static page. It holds no secret and has no write API.
@@ -36,7 +37,7 @@ CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`,
 | Endpoint | What it can do |
 |---|---|
 | `GET /status`, `/state` | Whether the game is connected; last colours sent |
-| `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
+| `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH, Project64 or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
 | `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:148`) |
 | `POST /twitch/login` | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
 | `POST /twitch/logout` | Deletes the saved Twitch token and disconnects chat, channel points, bits and tips |
@@ -58,7 +59,7 @@ The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not
 
 | Goal | Possible? |
 |---|---|
-| Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` (or `azahar`) undoes it |
+| Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` (or `azahar`, `pj64`) undoes it |
 | Disrupt the streamer's chat setup (`PUT /chat/config`, `logout`, `connect`/`disconnect`) | **Yes**: e.g. turn chat control off, loosen limits so chat can spam colours, or sign out |
 | Start a Twitch sign-in | Yes, but the attacker can't approve it: the user must enter the code on twitch.tv |
 | Read the Twitch token | **No** via HTTP. Only a local process that can read the file (below) |
@@ -78,7 +79,7 @@ Only if you save one for tips: `<config dir>/streamelements_token.json`, written
 
 ### `tools/live_bridge.py`
 
-It only parses options and starts the bridge above. `--bind 0.0.0.0` (needed when the game runs in WSL or another machine, see README) opens the API and Sail to your whole network with no credential: then anyone on the LAN can change colours and chat settings. Only do it on a network you trust.
+It only parses options and starts the bridge above. `--bind 0.0.0.0` (needed when the game runs in WSL or another machine, see README) opens the API, Sail and the Project64 port to your whole network with no credential: then anyone on the LAN can change colours and chat settings. Only do it on a network you trust.
 
 ## Decision: per-install token
 

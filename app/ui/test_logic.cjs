@@ -26,6 +26,12 @@ assert.strictEqual(level('soh', s({ soh: true })), 'ok');
 assert.strictEqual(level('soh', s({ retroarch: true })), 'wait');   // the other game does not count
 assert.strictEqual(level('retroarch', s({ soh: true })), 'wait');
 assert.strictEqual(U.gameStatus('retroarch', s({ retroarch: true, info: 'GET_STATUS PLAYING x' })).hint, 'GET_STATUS PLAYING x');
+assert.strictEqual(level('pj64', null), 'bad');
+assert.strictEqual(level('pj64', s({ pj64: false, retroarch: true })), 'wait');   // the other game does not count
+assert.strictEqual(level('pj64', s({ pj64: true })), 'ok');
+assert.strictEqual(U.gameStatus('pj64', s({ pj64: true })).text, 'Project64 connected');
+assert.ok(U.gameStatus('pj64', s({})).hint.includes('tunic-bridge.js'));
+assert.ok(require('fs').readFileSync(__dirname + '/index.html', 'utf8').includes('data-target="pj64"'));
 
 // RetroArch: the detected build, or why nothing is written
 const ra = (game) => U.gameStatus('retroarch', s({ retroarch: true, info: 'GET_STATUS PLAYING x', retroarch_game: game }));

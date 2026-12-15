@@ -27,6 +27,7 @@ h3{margin:18px 0 8px}
 .seg{display:flex}
 .modebtn,.act{background:var(--field);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;min-height:40px;padding:8px 14px}
 .modebtn{flex:1}
+@media (max-width:420px){.modebtn{min-width:0;padding:8px 6px}}
 .modebtn:first-child{border-radius:10px 0 0 10px}
 .modebtn:last-child{border-radius:0 10px 10px 0}
 .modebtn+.modebtn{border-left-width:0}
