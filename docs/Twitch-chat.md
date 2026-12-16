@@ -1,6 +1,12 @@
 # Twitch chat
 
-Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions, bits and hype trains (`channel:read:redemptions`, `bits:read`, `channel:read:hype_train`): viewers can [spend channel points](Channel-points-and-bits.md#channel-point-rewards) or [cheer bits](Channel-points-and-bits.md#bits-cheers) for a color, and a [hype train turns the tunics rainbow](Hype-train.md). An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules, the channel points, bits and [tips](StreamElements-tips.md) settings, and the recent requests (each marked chat, channel points, bits or tip). The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+Viewers change the tunic colors from your Twitch chat. The bridge reads chat (scope `chat:read`) and can answer in it (scope `chat:edit`, see [Replies](#replies-in-chat)). Sign-in also asks to read channel point redemptions, bits and hype trains (`channel:read:redemptions`, `bits:read`, `channel:read:hype_train`): viewers can [spend channel points](Channel-points-and-bits.md#channel-point-rewards) or [cheer bits](Channel-points-and-bits.md#bits-cheers) for a color, and a [hype train turns the tunics rainbow](Hype-train.md). An older sign-in keeps working for chat without them. In the picker, tick **Live**: a **Twitch chat** section appears under it with sign-in, Connect/Disconnect, an on/off switch, the rules, the channel points, bits and [tips](StreamElements-tips.md) settings, and the recent requests (each marked chat, channel points, bits or tip). 
+
+![The Twitch chat section, connected, with recent requests from chat, channel points and bits](images/twitch-chat.png)
+
+![The chat rules and the channel points, bits and tips settings](images/twitch-settings.png)
+
+The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
 1. Start the bridge: `python tools/live_bridge.py`
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.

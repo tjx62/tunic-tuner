@@ -2,6 +2,8 @@
 
 Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch, Ship of Harkinian or Azahar, or let your Twitch chat choose — donate-hex approved.
 
+![Tunic Tuner with a purple tunic on Young and Adult Link next to the color wheel](docs/images/hero.png)
+
 **Full documentation: the [Wiki](https://github.com/tjx62/tunic-tuner/wiki)**, also in [`docs/`](docs/Home.md).
 
 ## Run
@@ -12,6 +14,10 @@ Pick a tunic color, see its true in-game shade and try it on Young & Adult Link 
 A local server is required: the page loads ES modules. More options: [Getting started](docs/Getting-started.md).
 
 ## Features
+![Picking presets and dragging the color wheel while both Links' tunics recolor](docs/images/recolor.gif)
+
+![Switching the models between N64, 3DS and Remake](docs/images/versions.gif)
+
 - Color wheel, hex input (`#` optional), canon presets and random colors
 - The real Young and Adult Link models from **Ocarina of Time (N64)**, **Ocarina of Time 3D** and the **Switch 2 remake** (preview only); only the tunic and hat are recolored
 - Shows the color the game will really display: N64 snaps colors to 16-bit, 3DS uses your hex as is

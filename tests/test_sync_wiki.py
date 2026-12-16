@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 import unittest
 
@@ -19,6 +20,22 @@ class Rewrite(unittest.TestCase):
         self.assertEqual(self.r('[a](../bridge/core.py)'), '[a](https://github.com/me/repo/blob/main/bridge/core.py)')
         self.assertEqual(self.r('[a](../app/README.md#run)'), '[a](https://github.com/me/repo/blob/main/app/README.md#run)')
         self.assertEqual(rewrite('[a](../x)', PAGES, 'me/repo', 'dev'), '[a](https://github.com/me/repo/blob/dev/x)')
+
+    def test_images_are_served_from_the_repo(self):
+        self.assertEqual(self.r('![a](images/hero.png)'),
+                         '![a](https://raw.githubusercontent.com/me/repo/main/docs/images/hero.png)')
+        self.assertEqual(rewrite('![a](images/x.gif)', PAGES, 'me/repo', 'dev'),
+                         '![a](https://raw.githubusercontent.com/me/repo/dev/docs/images/x.gif)')
+
+    def test_every_image_a_doc_shows_exists(self):
+        root = os.path.join(os.path.dirname(__file__), '..')
+        docs = os.path.join(root, 'docs')
+        files = [os.path.join(docs, f) for f in os.listdir(docs) if f.endswith('.md')] + [os.path.join(root, 'README.md')]
+        for path in files:
+            with open(path, encoding='utf-8') as f:
+                for target in re.findall(r'!\[[^\]]*\]\(([^)\s]+)\)', f.read()):
+                    if not target.startswith('http'):
+                        self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(path), target)), (path, target))
 
     def test_other_links_unchanged(self):
         for t in ('[a](https://example.com/x.md)', '[a](#local)', '[a](Missing.md)', '`](not a link`'):
