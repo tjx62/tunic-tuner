@@ -23,6 +23,8 @@ A local server is required: the page loads ES modules. More options: [Getting st
 - Shows the color the game will really display: N64 snaps colors to 16-bit, 3DS uses your hex as is
 - **Live update** in a running game through a small bridge program ([details](docs/Live-update.md)):
 
+  ![The picker on top and Ocarina of Time running in RetroArch below: picking presets and dragging the color wheel changes Young Link's tunic in the game](docs/images/live-game.gif)
+
   | Game | Emulator or port | Setup |
   | --- | --- | --- |
   | OoT N64 (NTSC, PAL, GameCube builds) | RetroArch + Mupen64Plus-Next | [RetroArch](docs/RetroArch.md) |

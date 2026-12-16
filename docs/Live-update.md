@@ -2,6 +2,8 @@
 
 Tick **Live** in the picker and the tunic changes in the running game while you drag. A small program, the **bridge**, runs on the computer with the game and passes the colors from the browser to the emulator.
 
+![The picker on top and Ocarina of Time running in RetroArch below: picking presets and dragging the color wheel changes Young Link's tunic in the game](images/live-game.gif)
+
 ![The picker's Apply to your game panel with Live ticked and RetroArch connected](images/live-update.png)
 
 ## Supported games
