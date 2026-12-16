@@ -5,6 +5,7 @@ In docs/, pages link to each other as `Page.md` and to repo files as `../path`, 
 browsing the repo. In the wiki a page is `Page`, and repo files are not there, so:
   [x](Page.md#a)  -> [x](Page#a)                                   (Page.md is a page in docs/)
   [x](../bridge/core.py) -> [x](https://github.com/OWNER/REPO/blob/BRANCH/bridge/core.py)
+  ![x](images/a.png) -> ![x](https://raw.githubusercontent.com/OWNER/REPO/BRANCH/docs/images/a.png)
 Every top-level .md file in the wiki checkout is replaced, so pages removed from docs/ go too.
 
     python tools/sync_wiki.py DOCS_DIR WIKI_DIR OWNER/REPO [--branch main]
@@ -26,6 +27,8 @@ def rewrite(text, pages, repo, branch='main'):
             return '](' + path[:-3] + sep + anchor + ')'
         if path.startswith('../'):
             return '](https://github.com/%s/blob/%s/%s%s%s)' % (repo, branch, path[3:], sep, anchor)
+        if path.startswith('images/'):   # pictures are not copied into the wiki; serve them from the repo
+            return '](https://raw.githubusercontent.com/%s/%s/docs/%s%s%s)' % (repo, branch, path, sep, anchor)
         return m.group(0)
     return LINK.sub(fix, text)
 
