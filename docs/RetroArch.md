@@ -1,6 +1,9 @@
 # RetroArch (N64)
 
 Drag the picker and watch the tunic change in the running game: RetroArch + Mupen64Plus-Next, Ocarina of Time **NTSC, PAL and GameCube builds** ([supported builds and live testing](#supported-n64-builds)). A small bridge (`tools/live_bridge.py`, Python 3 standard library, nothing to install) forwards the colors from the browser to RetroArch's network commands.
+
+![The picker on top and Ocarina of Time running in RetroArch below: picking presets and dragging the color wheel changes Young Link's tunic in the game](images/live-game.gif)
+
 1. In RetroArch: **Settings → Network → Network Commands: ON** (UDP port 55355), then start the game.
 2. On the machine that runs your browser and RetroArch, start the bridge from the repo folder: `python tools/live_bridge.py` (listens on `127.0.0.1:8814`; options `--port`, `--retroarch HOST:PORT`).
 3. In the app, tick **Live: connect to RetroArch** (below the model view). The status names the game it found (*RetroArch connected: OoT NTSC 1.2*), or says *unsupported game version*, *Bridge not found* or *RetroArch not found*. Same and per-tunic modes are both followed; writes are throttled while you drag.
