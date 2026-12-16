@@ -55,6 +55,9 @@ which rewrites all six constants from the files (no change if they already match
 
 `TUNIC_MATS` (and `TUNIC_MATS_3DS`, `TUNIC_MATS_REMAKE`) in `app3d.js` list exactly which materials the picker tints: tunic and hat only. Hair, collar, belt, boots and skin keep their colors, so don't add them.
 
+## Screenshots and GIFs
+The pictures in `docs/images/` are made by [`tools/capture_docs_media.cjs`](../tools/capture_docs_media.cjs), which drives the picker and the bridge app's page in a headless Chromium with made-up bridge answers (no game or Twitch account). It needs Playwright and ffmpeg; the header of the file says how to run it. Re-run it after a visible change to either page.
+
 ## 7. Security checks before you push
 The same checks CI runs, through Docker, from the repo root:
 ```bash
