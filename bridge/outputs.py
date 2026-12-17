@@ -86,7 +86,11 @@ class TunicServer:
         self.sent = {}        # what the current connection has been sent
         self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.srv.bind((host, port))
+        try:
+            self.srv.bind((host, port))
+        except OSError:
+            self.srv.close()      # a busy port must not leak the socket
+            raise
         self.srv.listen(1)
         self.port = self.srv.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()

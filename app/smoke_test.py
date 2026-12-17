@@ -37,10 +37,13 @@ def isolated_env(folder, base=None):
 def write_settings(env, platform=None):
     """Free ports for the app under test; returns (settings folder, HTTP port)."""
     folder = settings.config_dir(platform, env)
-    port, sail = free_port(), free_port()
-    while sail == port:
-        sail = free_port()
-    settings.save(dict(settings.DEFAULTS, http_port=port, sail_port=sail), folder / 'settings.json')
+    ports = []
+    while len(ports) < 3:
+        p = free_port()
+        if p not in ports:
+            ports.append(p)
+    port, sail, pj64 = ports
+    settings.save(dict(settings.DEFAULTS, http_port=port, sail_port=sail, pj64_port=pj64), folder / 'settings.json')
     return folder, port
 
 
@@ -70,6 +73,25 @@ def wait_for_status(url, proc, timeout):
             if time.monotonic() >= end:
                 raise SmokeError('no answer from %sstatus after %ss: %s' % (url, timeout, e))
             time.sleep(0.2)
+
+
+def check_pj64(port):
+    """The Project64 script's port must accept a connection."""
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=5).close()
+    except OSError as e:
+        raise SmokeError('nothing listens on the Project64 port %d: %s' % (port, e))
+
+
+def check_twitch_status(body):
+    """Answers without a sign-in, and shows no token."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise SmokeError('/twitch/status is not JSON: %r' % body[:200])
+    if not isinstance(data, dict) or data.get('signed_in') is not False or 'connected' not in data:
+        raise SmokeError('/twitch/status is not the signed-out status: %r' % data)
+    return data
 
 
 def kill_tree(proc):
@@ -104,6 +126,11 @@ def run(command, tray=False, timeout=60, settle=3):
             if b'<html' not in page.lower():
                 raise SmokeError('GET / is not the settings page: %r' % page[:200])
             print('GET %s -> settings page, %d bytes' % (url, len(page)))
+            pj64 = settings.load(folder / 'settings.json')['pj64_port']
+            check_pj64(pj64)
+            print('Project64 port %d accepts connections' % pj64)
+            twitch = check_twitch_status(get(url + 'twitch/status'))
+            print('GET %stwitch/status -> signed_in %s, connected %s' % (url, twitch['signed_in'], twitch['connected']))
             if tray:        # a tray that cannot start ends the app right after the server is up
                 time.sleep(settle)
                 if proc.poll() is not None:

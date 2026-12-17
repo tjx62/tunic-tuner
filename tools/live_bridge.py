@@ -43,11 +43,12 @@ from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo root, for bridge/
 from bridge import AZAHAR_PORT, BASE, PJ64_PORT, SAIL_PORT, TUNICS, Azahar, Core, Pj64, RetroArch, Sail, TwitchService, clean_channel, make_handler   # noqa: E402 (BASE, TUNICS: tests)
+from bridge.services import build_services   # noqa: E402
 from bridge.stream_tips import TipTokenStore   # noqa: E402
 from bridge.twitch_auth import CLIENT_ID, default_config_dir   # noqa: E402
 
 
-def main():
+def build_parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--port', type=int, default=8814, help='HTTP port for the browser (default 8814)')
     p.add_argument('--bind', default='127.0.0.1', help='address to listen on (default 127.0.0.1)')
@@ -62,6 +63,11 @@ def main():
     p.add_argument('--streamelements-logout', action='store_true', help='delete the saved StreamElements token and exit')
     p.add_argument('--config-dir', help='folder for the sign-ins and chat settings '
                    '(default: %%APPDATA%%\\tunic-picker-bridge or ~/.config/tunic-picker-bridge)')
+    return p
+
+
+def main():
+    p = build_parser()
     a = p.parse_args()
     if a.streamelements_login or a.streamelements_logout:
         store = TipTokenStore(os.path.join(a.config_dir or default_config_dir(), 'streamelements_token.json'))
@@ -80,34 +86,18 @@ def main():
         channel = clean_channel(a.twitch_channel)
     except ValueError as e:
         p.error(str(e))
-    host, _, port = a.retroarch.partition(':')
-    ra = RetroArch(host or '127.0.0.1', int(port or 55355))
-    host, _, port = a.azahar.partition(':')
-    azahar = Azahar(host or '127.0.0.1', int(port or AZAHAR_PORT))
-    sail = None
-    if a.sail_port:
-        try:
-            sail = Sail(a.bind, a.sail_port)
-        except OSError as e:
-            print('Sail port %d not available (%s): Ship of Harkinian live update is off' % (a.sail_port, e), file=sys.stderr)
-    pj64 = None
-    if a.pj64_port:
-        try:
-            pj64 = Pj64(a.bind, a.pj64_port)
-        except OSError as e:
-            print('PJ64 port %d not available (%s): Project64 live update is off' % (a.pj64_port, e), file=sys.stderr)
-    core = Core(ra, sail, azahar=azahar, pj64=pj64)
-    twitch = TwitchService(core, config_dir=a.config_dir, client_id=a.twitch_client_id, channel=channel)
-    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, sail, core=core, twitch=twitch))
+    svc = build_services(a.retroarch, a.azahar, a.bind, a.sail_port, a.pj64_port, channel, a.twitch_client_id, a.config_dir)
+    for line in svc.warnings:
+        print(line, file=sys.stderr)
+    ra, twitch = svc.ra, svc.twitch
+    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, svc.sail, core=svc.core, twitch=twitch))
     print('Tunic Tuner bridge on http://%s:%d -> RetroArch %s:%d (Ctrl+C to stop)' % (a.bind, a.port, ra.addr[0], ra.addr[1]))
-    if sail:
-        print('Waiting for Ship of Harkinian (Sail) on %s:%d' % (a.bind, sail.port))
-    if pj64:
-        print('Waiting for the Project64 script on %s:%d' % (a.bind, pj64.port))
+    for line in svc.waiting_lines():
+        print(line)
     if a.twitch:
-        if twitch.auth.signed_in():
-            twitch.connect()
-            print('Reading Twitch chat of #%s' % twitch.status()['channel'])
+        read = svc.connect_twitch()
+        if read is not None:
+            print('Reading Twitch chat of #%s' % read)
         else:
             print('Twitch: not signed in yet. Start the sign-in with POST /twitch/login (see the README).')
     try:
