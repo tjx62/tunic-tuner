@@ -46,14 +46,15 @@ class ServerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.config_dir = tmp.name
         self.path = Path(tmp.name) / 'settings.json'
-        self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port(),
+        self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port(), pj64_port=free_port(),
                            retroarch='127.0.0.1:%d' % free_port(), azahar='127.0.0.1:%d' % free_port())
         settings.save(self.config, self.path)
         self.auto = FakeAutostart()
         self.releases = []
         self.bridge = server.Bridge(self.config, self.path, self.auto,
-                                    UpdateChecker('1.0.0', lambda: self.releases.pop(0)))
+                                    UpdateChecker('1.0.0', lambda: self.releases.pop(0)), config_dir=tmp.name)
         self.bridge.start()
         self.addCleanup(self.bridge.stop)
         self.url = self.bridge.url
@@ -150,15 +151,18 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(request(self.url + 'update', headers=headers)[0], 403)
             self.assertEqual(request(self.url + 'update', b'', headers)[0], 403)
 
-    def test_stop_frees_both_ports(self):
+    def test_stop_frees_all_ports(self):
         game = socket.create_connection(('127.0.0.1', self.config['sail_port']), timeout=5)
         self.addCleanup(game.close)
+        script = socket.create_connection(('127.0.0.1', self.config['pj64_port']), timeout=5)
+        self.addCleanup(script.close)
         self.bridge.stop()
-        for port in (self.config['http_port'], self.config['sail_port']):
+        for port in (self.config['http_port'], self.config['sail_port'], self.config['pj64_port']):
             with self.assertRaises(OSError):
                 socket.create_connection(('127.0.0.1', port), timeout=2).close()
-        again = server.Bridge(self.config, self.path)
+        again = server.Bridge(self.config, self.path, config_dir=self.config_dir)
         self.assertIsNotNone(again.sail)
+        self.assertIsNotNone(again.pj64)
         again.stop()
 
     def test_busy_ports(self):
@@ -167,7 +171,7 @@ class ServerTests(unittest.TestCase):
             busy.listen()
             port = busy.getsockname()[1]
             with self.assertRaises(OSError):
-                server.Bridge(dict(self.config, http_port=port, sail_port=0), self.path)
+                server.Bridge(dict(self.config, http_port=port, sail_port=0, pj64_port=0), self.path, config_dir=self.config_dir)
 
 
     def log_texts(self):

@@ -1,5 +1,5 @@
 """The smoke test's helpers, the whole smoke test against the source app, and what packaging added to the app."""
-import io, json, os, sys, tempfile, threading, unittest
+import io, json, os, socket, sys, tempfile, threading, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -16,13 +16,26 @@ class HelperTests(unittest.TestCase):
             self.assertEqual(folder.parent, Path(tmp))
             saved = settings.load(folder / 'settings.json')
             self.assertEqual(saved['http_port'], port)
-            self.assertNotIn(saved['sail_port'], (0, port))
+            self.assertEqual(len({0, port, saved['sail_port'], saved['pj64_port']}), 4)   # all different, none off
 
     def test_check_status(self):
         self.assertTrue(smoke_test.check_status(b'{"bridge": true, "soh": false}')['bridge'])
         for bad in (b'nope', b'[]', b'{"bridge": false}', b'{"bridge": 1}'):
             with self.assertRaises(smoke_test.SmokeError):
                 smoke_test.check_status(bad)
+
+    def test_check_twitch_status(self):
+        self.assertFalse(smoke_test.check_twitch_status(b'{"signed_in": false, "connected": false}')['signed_in'])
+        for bad in (b'nope', b'[]', b'{"signed_in": true, "connected": false}', b'{"signed_in": false}'):
+            with self.assertRaises(smoke_test.SmokeError):
+                smoke_test.check_twitch_status(bad)
+
+    def test_check_pj64(self):
+        with socket.create_server(('127.0.0.1', 0)) as srv:
+            port = srv.getsockname()[1]
+            smoke_test.check_pj64(port)
+        with self.assertRaisesRegex(smoke_test.SmokeError, 'Project64 port'):
+            smoke_test.check_pj64(port)
 
     def test_wait_for_status_gives_up(self):
         url = 'http://127.0.0.1:%d/' % smoke_test.free_port()
