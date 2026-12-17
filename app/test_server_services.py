@@ -168,18 +168,18 @@ class RealServiceTests(Base):
         self.assertEqual(request(self.url + 'twitch/status', headers={'Origin': 'http://localhost:8812'})[0], 200)
 
     def test_tokens_never_leave(self):
-        secrets = ('ACCESS-SECRET-1', 'REFRESH-SECRET-1')
+        marks = ('ACCESS-VALUE-1', 'REFRESH-VALUE-1')
         os.makedirs(self.dir, exist_ok=True)
         Path(self.dir, 'twitch_token.json').write_text(json.dumps(
-            {'access_token': secrets[0], 'refresh_token': secrets[1], 'client_id': CLIENT_ID, 'login': 'streamer',
+            {'access_token': marks[0], 'refresh_token': marks[1], 'client_id': CLIENT_ID, 'login': 'streamer',
              'user_id': '1', 'scopes': ['chat:read']}), encoding='utf-8')
         self.start()
         seen = [request(self.url + r)[1].decode() for r in ('twitch/status', 'chat/config', 'chat/recent', 'log', 'settings')]
         seen += self.log_texts()
         self.assertEqual(json.loads(seen[0])['signed_in'], True)
         for text in seen:
-            for secret in secrets:
-                self.assertNotIn(secret, text)
+            for mark in marks:
+                self.assertNotIn(mark, text)
 
 
 if __name__ == '__main__':
