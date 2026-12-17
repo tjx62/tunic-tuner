@@ -68,6 +68,13 @@ Autostart is a `TunicBridge` value under `HKCU\Software\Microsoft\Windows\Curren
 
 `GET /settings` returns `{settings, defaults, restart_required}`. `POST /settings` (JSON, any subset of the keys) saves them; one bad value rejects the whole request. Port and address changes apply after a restart. Only the app's own page may call it.
 
+### The settings page covers the whole CLI
+The page sets every key above (ports, **Bind address**, Twitch channel and Client ID, connect on start). A bind address other than `127.0.0.1` shows the same warning as [SECURITY.md](../SECURITY.md): no password, anyone on the network can change colors and chat settings. Ports, addresses, channel and Client ID say "quit and open again", as before.
+
+**Twitch** has sign in (the page shows the code big and a button that opens Twitch; it follows `/twitch/status` until you approve), sign out, Connect and Disconnect. The **chat rules** (command, mods only, cooldowns, rate limit) and the **channel points, bits, tips and hype train** switches use `GET`/`PUT /chat/config`; the page sends back the settings it does not show unchanged. The rest (blocked colors, allowed tunics, replies, rainbow speed) stays in the picker's Twitch panel: duplicating that whole editor here would be a second copy to keep in step.
+
+**StreamElements token** (replaces `--streamelements-login` / `--streamelements-logout`): a password field with **Save token** and **Delete token**. `POST /streamelements/token` (`{"token": "..."}`) and `DELETE /streamelements/token` answer only the app's own page (like `/settings`). They return only `{has_token}`; the token is never returned, logged or shown in the log view (`app/test_server_token.py`), and the page clears the field when it sends it. A running tips reader restarts with a new token and stops when it is deleted. The page learns `has_token` from `GET /twitch/status` (`tips.has_token`).
+
 `GET /update` returns `{current, latest, available, url}`; `POST /update` asks GitHub first and adds `checked` (both app's own page only).
 
 `GET /log` (app's own page only) returns `{lines: [{time, text}], link: {origin, seen_ago}}`: the last 200 log lines, kept in memory, and when a picker page last called the bridge. Other parts of the app add lines with `Bridge.log.add(text)`.
