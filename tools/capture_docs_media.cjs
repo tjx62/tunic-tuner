@@ -12,6 +12,7 @@ const { chromium } = require('playwright');
 const ROOT = path.dirname(__dirname), OUT = path.join(ROOT, 'docs', 'images');
 const PICKER = 'http://localhost:8899', BRIDGE = 'http://127.0.0.1:8814';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary' };
+const DITHER = process.env.GIF_DITHER || 'sierra2_4a';   // error diffusion with a full 255-color palette keeps the hue wheel smooth (a palette per frame looks the same but is ~7x bigger)
 const only = process.argv.slice(2);
 const want = (n) => !only.length || only.includes(n);
 
@@ -136,7 +137,7 @@ function recorder(page, name, clip, { fps = 10, width = 800 } = {}) {
     },
     save() {
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(fps), '-i', path.join(dir, 'f%04d.png'), '-vf',
-        `scale='min(${width},iw)':-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,
+        `scale='min(${width},iw)':-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=${DITHER}:diff_mode=rectangle`,
         '-loop', '0', path.join(OUT, name + '.gif')]);
     }
   };

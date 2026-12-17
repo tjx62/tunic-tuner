@@ -7,10 +7,13 @@
 
    Linux/X11 (WSLg works); needs Playwright, ffmpeg and xwininfo. Both windows are grabbed by one ffmpeg,
    so the timing is real, and the game's colors come only from the picker through the bridge.
-   Also writes live-game.mp4 to OUT_MP4 (default: the temp folder). */
+   Also writes live-game.mp4 to OUT_MP4 (default: the temp folder).
+
+   Encode only (no game, no browser): ENCODE_ONLY=1 OUT_MP4=/path/to/live-game.mp4 node tools/capture_live_gif.cjs
+   re-makes the GIF from an existing recording; PICKER_H (picker height in the mp4, default 400) and GIF_FPS (10) tune it. */
 'use strict';
-const path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process');
-const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process');
+let chromium;   // loaded only when recording, so ENCODE_ONLY needs just ffmpeg
 
 const PICKER = process.env.PICKER || 'http://localhost:8813';
 const CROP = process.env.CROP || '1080:720:180:270';
@@ -25,7 +28,33 @@ const windowId = (title) => {
   return line.trim().split(' ')[0];
 };
 
+
+/* MP4 -> GIF. A GIF frame holds 256 colors, and one global palette made from the whole clip gives the picker's
+   hue wheel only a few of them (the game's greens and browns win). So the palette is built in two halves, the
+   picker (top, PICKER_H px) and the game (bottom), 127 colors each + 1 transparent for unchanged pixels (what
+   keeps the file small); each half is dithered on its own (Floyd-Steinberg for the picker so the wheel stays
+   smooth, ordered bayer + a light temporal denoise for the game so still areas stay still), then joined.
+   A palette per frame would look the same but makes every frame differ: ~25 MB instead of ~5. */
+function encode() {
+  const H = Number(process.env.PICKER_H || 400), fps = process.env.GIF_FPS || '10', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-gif-'));
+  const [top, bottom, pal] = ['top.png', 'bottom.png', 'pal.png'].map((n) => path.join(dir, n));
+  const height = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=height', '-of', 'csv=p=0', MP4]).toString());
+  const gameH = height - H, denoise = 'hqdn3d=0:0:6:6';
+  const halfPalette = (y, h, vf, out) => execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', MP4, '-vf',
+    `fps=${fps},crop=iw:${h}:0:${y},${vf}palettegen=max_colors=127:stats_mode=full`, out]);
+  halfPalette(0, H, '', top);
+  halfPalette(H, gameH, denoise + ',', bottom);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', top, '-i', bottom, '-filter_complex', '[0]crop=16:8:0:0[a];[1]crop=16:8:0:0[b];[a][b]vstack', pal]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', MP4, ...[1, 2, 3].flatMap(() => ['-i', pal]), '-filter_complex',
+    `[0]fps=${fps},split[t][u];[t]crop=iw:${H}:0:0[t2];[u]crop=iw:${gameH}:0:${H},${denoise}[u2];` +
+    '[t2][1]paletteuse=dither=floyd_steinberg[t3];[u2][2]paletteuse=dither=bayer:bayer_scale=3[u3];' +
+    '[t3][u3]vstack,format=rgb24[v];[v][3]paletteuse=dither=none:diff_mode=rectangle', '-loop', '0', GIF]);
+  console.log(GIF);
+}
+
 (async () => {
+  if (process.env.ENCODE_ONLY) return encode();    // no recording: just MP4 -> GIF
+  ({ chromium } = require('playwright'));
   const game = windowId('"RetroArch');
   const env = { ...process.env, DISPLAY };
   delete env.WAYLAND_DISPLAY;
@@ -92,8 +121,6 @@ const windowId = (title) => {
   } finally {
     await browser.close();
   }
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', MP4, '-vf',
-    'hqdn3d=1.5:1.5:6:6,fps=10,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=2:diff_mode=rectangle',
-    '-loop', '0', GIF]);
+  encode();
   console.log(GIF, MP4);
 })().catch((e) => { console.error(e); process.exit(1); });
