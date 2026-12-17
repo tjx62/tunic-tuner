@@ -17,13 +17,13 @@ Tick **Live** in the picker and the tunic changes in the running game while you 
 The Switch 2 remake models are preview only: no live update.
 
 ## The bridge
-- **From source:** `python tools/live_bridge.py` from the repo folder. Python 3 standard library only, nothing to install. It listens on `127.0.0.1:8814` for the browser. `python tools/live_bridge.py --help` lists its options.
-- **Bridge app:** `TunicBridge.exe` (Windows) or `TunicBridge-linux-x86_64`, from the [latest release](https://github.com/tjx62/tunic-tuner/releases/latest). The same bridge with a settings page and a tray icon, no Python needed: see [app/README.md](../app/README.md). The app and the command line both use port 8814, so run one at a time.
+- **Tunic Bridge app (recommended):** download `TunicBridge.exe` (Windows) or `TunicBridge-linux-x86_64` from the [latest release](https://github.com/tjx62/tunic-tuner/releases/latest) and start it. No Python, no terminal; a settings page (`http://127.0.0.1:8814/`) and a tray icon. Every setting below is on that page: see [app/README.md](../app/README.md).
+- **Command line (developers, advanced):** `python tools/live_bridge.py` from the repo folder. Python 3 standard library only, nothing to install; `--help` lists its options. The app and the command line both use port 8814, so run one at a time.
 
 ![The Tunic Bridge app's settings page: game target, connection addresses, app options and live log](images/bridge-app.png)
 
 - **With Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host where the game runs, not in Docker. The default bridge address `http://127.0.0.1:8814` works.
-- **Game on another machine or in WSL:** `--bind 0.0.0.0` opens the bridge to your network. It has no password, so only do this on a network you trust (see [SECURITY.md](../SECURITY.md)).
+- **Game on another machine or in WSL:** set **Bind address** to `0.0.0.0` in the app (command line: `--bind 0.0.0.0`). This opens the bridge to your network. It has no password, so only do this on a network you trust (see [SECURITY.md](../SECURITY.md)).
 - The bridge only accepts requests from pages on `localhost` / `127.0.0.1`.
 
 ## Which game gets the color

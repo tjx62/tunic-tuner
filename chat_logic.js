@@ -17,7 +17,7 @@ globalThis.TunicChat = (function () {
      `reach`: 'ok' | 'down' (no bridge) | 'old' (a bridge without the Twitch routes). */
   function statusView(reach, s) {
     var v = { kind: 'off', text: '', who: '', code: null, buttons: [], reply: null, events: null, tips: null };
-    if (reach === 'down') { v.text = 'Bridge not found. Start it from the app folder: python tools/live_bridge.py'; v.kind = 'bad'; return v; }
+    if (reach === 'down') { v.text = 'Bridge not found. Start the Tunic Bridge app (or: python tools/live_bridge.py)'; v.kind = 'bad'; return v; }
     if (reach === 'old') { v.text = 'This bridge has no Twitch chat. Update the app folder and restart the bridge.'; v.kind = 'bad'; return v; }
     if (!s) { v.text = 'Checking…'; return v; }
     if (s.signed_in) {
@@ -78,7 +78,7 @@ globalThis.TunicChat = (function () {
   function tipsView(s) {
     var t = s.tips;
     if (!s.signed_in || !t || !s.tips_enabled) return null;
-    if (!t.has_token) return { text: 'Tips need your StreamElements token. Run: python tools/live_bridge.py --streamelements-login', bad: true };
+    if (!t.has_token) return { text: 'Tips need your StreamElements token: paste your token in the settings of the Tunic Bridge app (or run: python tools/live_bridge.py --streamelements-login)', bad: true };
     if (t.connected) return { text: 'Listening for StreamElements tips.', bad: false };
     if (t.last_error) return { text: 'Not listening for tips: ' + t.last_error, bad: true };
     if (t.running) return { text: 'Connecting to StreamElements…', bad: false };

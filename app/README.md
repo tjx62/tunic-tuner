@@ -1,6 +1,6 @@
 # Tunic Bridge app
 
-The live bridge (the `bridge/` package) with a settings page and a tray icon. It starts every service `tools/live_bridge.py` starts (RetroArch, Ship of Harkinian, Azahar, Project64 and Twitch chat), from the same code (`bridge/services.py`).
+The default way to run the live bridge (the `bridge/` package): a settings page and a tray icon, no Python or terminal. `python tools/live_bridge.py` is the alternative for developers and advanced users. The app starts every service `tools/live_bridge.py` starts (RetroArch, Ship of Harkinian, Azahar, Project64 and Twitch chat), from the same code (`bridge/services.py`).
 
 ## Download
 CI (`.github/workflows/bridge-app.yml`) builds `TunicBridge.exe` (Windows) and `TunicBridge-linux-x86_64` as workflow artifacts; `v*` tags attach them to a GitHub release. Double-click the exe: no Python or terminal. On Linux, `chmod +x` it first. The exe is not signed, so Windows may warn before the first run. It has no console: messages go to `app.log` next to the settings file.

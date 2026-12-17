@@ -6,6 +6,7 @@ const C = globalThis.TunicChat;
 // ---- status mapping ----
 const base = { signed_in: false, login: null, channel: null, connected: false, running: false, last_error: null, pending: null };
 const view = (extra) => C.statusView('ok', Object.assign({}, base, extra));
+assert.match(C.statusView('down').text, /Tunic Bridge app/);
 assert.match(C.statusView('down').text, /live_bridge\.py/);
 assert.match(C.statusView('old').text, /no Twitch chat/);
 assert.strictEqual(C.statusView('ok', null).text, 'Checking…');
@@ -110,6 +111,7 @@ for (const v of ['', '0', '-1', 'x']) assert.ok(C.fieldError({ ...tf, tips_min: 
 assert.strictEqual(C.fieldError({ ...tf, tips_min: '0.5' }, 'tips_min'), null);
 const tipView = (tips, extra) => C.statusView('ok', { signed_in: true, running: true, tips_enabled: true,
   tips: { has_token: true, running: false, connected: false, last_error: null, ...tips }, ...extra }).tips;
+assert.match(tipView({ has_token: false }).text, /settings of the Tunic Bridge app/);
 assert.match(tipView({ has_token: false }).text, /--streamelements-login/);
 assert.deepStrictEqual(tipView({ running: true, connected: true }), { text: 'Listening for StreamElements tips.', bad: false });
 assert.deepStrictEqual(tipView({ last_error: 'refused' }), { text: 'Not listening for tips: refused', bad: true });
