@@ -2,7 +2,7 @@
 import sys, unittest
 from pathlib import Path
 
-from app import settings
+from app import server, settings
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import live_bridge   # noqa: E402
@@ -11,12 +11,11 @@ import live_bridge   # noqa: E402
 MAPPED = {'port': 'http_port', 'bind': 'bind', 'retroarch': 'retroarch', 'azahar': 'azahar',
           'sail_port': 'sail_port', 'pj64_port': 'pj64_port', 'twitch': 'twitch_connect_on_start',
           'twitch_channel': 'twitch_channel', 'twitch_client_id': 'twitch_client_id'}
+# CLI option -> the app-only route that does the same (the token must never be a setting or in a response)
+ROUTES = {'streamelements_login': ('POST', '/streamelements/token'), 'streamelements_logout': ('DELETE', '/streamelements/token')}
 # Options with no setting, and why. Add to this only with a reason.
 ALLOWED = {
     'help': 'argparse',
-    # settings page, TP next task: the app gets token routes there (the CLI asks in the terminal)
-    'streamelements_login': 'settings page, TP next task',
-    'streamelements_logout': 'settings page, TP next task',
     # the app always uses the CLI's default folder, so a sign-in made with the CLI is already there (app/README.md)
     'config_dir': 'the app shares the CLI default folder',
 }
@@ -29,14 +28,20 @@ class ParityTests(unittest.TestCase):
         return {a.dest: a for a in live_bridge.build_parser()._actions}
 
     def test_every_option_has_a_setting_or_a_reason(self):
-        missing = sorted(set(self.options()) - set(MAPPED) - set(ALLOWED))
+        missing = sorted(set(self.options()) - set(MAPPED) - set(ALLOWED) - set(ROUTES))
         self.assertEqual(missing, [], 'live_bridge.py options without an app setting: add the setting, or allow it '
                                       'above with a reason')
 
     def test_the_lists_do_not_go_stale(self):
-        self.assertEqual(sorted((set(MAPPED) | set(ALLOWED)) - set(self.options())), [])
+        self.assertEqual(sorted((set(MAPPED) | set(ALLOWED) | set(ROUTES)) - set(self.options())), [])
         self.assertEqual(sorted(set(MAPPED.values()) - set(settings.DEFAULTS)), [])
         self.assertEqual(set(MAPPED) & set(ALLOWED), set())
+        self.assertEqual(set(ROUTES) & (set(MAPPED) | set(ALLOWED)), set())
+
+    def test_the_routes_exist(self):
+        for route in {r for _, r in ROUTES.values()}:
+            self.assertEqual(server.TOKEN_ROUTE, route)
+
 
     def test_defaults_agree(self):
         options = self.options()
