@@ -63,3 +63,16 @@ a{color:var(--gold)}
 #version,#checkMessage{color:var(--muted)}
 .soon{border-style:dashed}
 .soon p{color:var(--muted);margin:0}
+.warn{color:var(--wait);border:1px solid var(--wait);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12.5px}
+.hint{color:var(--muted);font-size:12.5px;margin:10px 0 0}
+.act.plain{background:var(--field);color:var(--ink);border-color:var(--line);font-weight:400}
+.buttons{margin-top:10px}
+.codebox{margin:12px 0;padding:14px;border:1px dashed var(--gold);border-radius:12px;text-align:center}
+.codebox p{margin:0 0 6px;color:var(--muted)}
+.code{display:block;font:700 40px Consolas,monospace;letter-spacing:.25em;color:var(--gold);margin:4px 0 12px;user-select:all}
+.linkbtn{display:inline-block;text-decoration:none;line-height:22px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:640px){.three{grid-template-columns:minmax(0,1fr)}}
+#twMessage,#chatMessage,#seMessage{color:var(--ok)}
+#twMessage.bad,#chatMessage.bad,#seMessage.bad{color:var(--bad)}
+form+h3{margin-top:22px}

@@ -47,10 +47,14 @@ class BrowserLink:
             return {'origin': self.origin, 'seen_ago': round(self.clock() - self.at, 1)}
 
 
-def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None, twitch=None):
+TOKEN_ROUTE = '/streamelements/token'
+
+
+def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None, twitch=None, tip_store=None):
     """The core handler with the settings page, GET/POST /settings, GET /log and GET/POST /update added; every
     other request goes to the core (with the /twitch/* and /chat/* routes when `twitch` is a TwitchService).
-    `auto` is an app.autostart object (None: not supported here)."""
+    `auto` is an app.autostart object (None: not supported here). `tip_store` is the StreamElements TipTokenStore:
+    POST/DELETE /streamelements/token save and delete the token (app's own page only); nothing ever returns it."""
     lock = threading.Lock()
     log = log or LogBuffer()
     link = link or BrowserLink(log)
@@ -122,10 +126,55 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                 return self._reply(200, updates.snapshot())
             self._reply(200, self._state(settings.load(path)))
 
+        def _save_token(self, raw, n):
+            if tip_store is None:
+                return self._reply(404, {'error': 'not found'})
+            try:
+                if not 0 < n <= 8192:
+                    raise ValueError
+                data = json.loads(raw)
+                token = data['token']
+                if not isinstance(token, str):
+                    raise ValueError
+            except (ValueError, RecursionError, KeyError, TypeError):
+                return self._reply(400, {'error': 'expected {"token": "..."}'})
+            try:
+                tip_store.save(token)       # its error never quotes the token
+            except ValueError as e:
+                return self._reply(400, {'error': str(e)})
+            except OSError:
+                log.add('Could not save the StreamElements token')
+                return self._reply(500, {'error': 'could not save the token'})
+            log.add('StreamElements token saved')
+            if twitch is not None and twitch.tips.status().get('running'):
+                twitch.tips.connect()        # a running reader picks up the new token
+            self._reply(200, {'has_token': True})
+
+        def do_PUT(self):
+            if not self._local_host():      # DNS rebinding, as for the other /chat/* routes
+                return self._reply(403, {'error': 'not allowed'})
+            return super().do_PUT()
+
+        def do_DELETE(self):
+            route = urlparse(self.path).path
+            if route != TOKEN_ROUTE or tip_store is None:
+                return self._reply(404, {'error': 'not found'})
+            if not self._own_request():
+                return self._reply(403, {'error': 'not allowed'})
+            try:
+                tip_store.delete()
+            except OSError:
+                log.add('Could not delete the StreamElements token')
+                return self._reply(500, {'error': 'could not delete the token'})
+            if twitch is not None:
+                twitch.tips.disconnect()
+            log.add('StreamElements token deleted')
+            self._reply(200, {'has_token': False})
+
         def do_POST(self):
             self._note_picker()
             route = urlparse(self.path).path
-            if route not in ('/settings', '/update'):
+            if route not in ('/settings', '/update', TOKEN_ROUTE):
                 if route.startswith(TWITCH_ROUTES) and not self._local_host():
                     return self._reply(403, {'error': 'not allowed'})
                 return super().do_POST()
@@ -142,6 +191,8 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                 return self._reply(200, dict(updates.snapshot(), checked=checked))
             if self.headers.get_content_type() != 'application/json':
                 return self._reply(415, {'error': 'send application/json'})
+            if route == TOKEN_ROUTE:
+                return self._save_token(raw, n)
             try:
                 if not 0 < n <= 4096:
                     raise ValueError
@@ -222,7 +273,7 @@ class Bridge:
         self.connect_on_start = config['twitch_connect_on_start']
         try:
             handler = make_app_handler(self.core, path or settings.settings_path(), dict(config), self.log, self.link,
-                                       auto, self.updates, self.twitch)
+                                       auto, self.updates, self.twitch, getattr(getattr(self.twitch, 'tips', None), 'store', None))
             self.http = HTTPServer((bind, config['http_port']), handler)
         except OSError:
             self._close_outputs()

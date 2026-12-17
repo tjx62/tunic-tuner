@@ -52,6 +52,13 @@
       <label for="azahar">Azahar address <span>(3DS; host:port)</span></label>
       <input id="azahar" autocomplete="off" spellcheck="false" aria-describedby="azaharError">
       <p class="error" id="azaharError"></p>
+      <label for="pj64_port">Project64 port <span>(Project64 4.x script; 0 = off)</span></label>
+      <input id="pj64_port" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="pj64_portError">
+      <p class="error" id="pj64_portError"></p>
+      <label for="bind">Bind address <span>(who can reach the bridge; 127.0.0.1 = only this computer)</span></label>
+      <input id="bind" autocomplete="off" spellcheck="false" aria-describedby="bindError bindWarning">
+      <p class="error" id="bindError"></p>
+      <p class="warn" id="bindWarning" role="note" hidden></p>
       <div class="saverow">
         <button type="submit" class="act" id="save" disabled>Save</button>
         <span id="saveMessage" role="status"></span>
@@ -76,9 +83,85 @@
     <pre id="log" tabindex="0" aria-label="Recent bridge log lines"></pre>
   </section>
 
-  <section class="panel wide soon" id="chat" aria-labelledby="chatTitle">
-    <h2 id="chatTitle">Twitch chat <span>(coming soon)</span></h2>
-    <p>Letting your chat pick the tunic colors will live here.</p>
+  <section class="panel wide" aria-labelledby="chatTitle">
+    <h2 id="chatTitle">Twitch chat</h2>
+    <div class="status" id="twitch" role="status">
+      <strong id="twitchText">Checking…</strong><span id="twitchHint"></span>
+    </div>
+    <div class="codebox" id="codeBox" hidden>
+      <p>Open the link and type this code:</p>
+      <output id="code" class="code"></output>
+      <a class="act linkbtn" id="codeLink" target="_blank" rel="noopener noreferrer">Open Twitch to enter the code</a>
+    </div>
+    <div class="saverow buttons">
+      <button type="button" class="act" id="twLogin" data-tw="login" hidden>Sign in with Twitch</button>
+      <button type="button" class="act" id="twConnect" data-tw="connect" hidden>Connect</button>
+      <button type="button" class="act" id="twDisconnect" data-tw="disconnect" hidden>Disconnect</button>
+      <button type="button" class="act plain" id="twLogout" data-tw="logout" hidden>Sign out</button>
+      <button type="button" class="act plain" id="twCancel" data-tw="cancel" hidden>Cancel</button>
+    </div>
+    <p class="error" id="twitchError" role="alert"></p>
+
+    <form id="twForm" novalidate>
+      <label class="toggle"><input type="checkbox" id="twitch_connect_on_start"> <b>Connect to Twitch chat when the app starts</b></label>
+      <label for="twitch_channel">Channel <span>(empty = your own)</span></label>
+      <input id="twitch_channel" autocomplete="off" spellcheck="false" aria-describedby="twitch_channelError">
+      <p class="error" id="twitch_channelError"></p>
+      <label for="twitch_client_id">Client ID <span>(your own Twitch app; leave the default if unsure)</span></label>
+      <input id="twitch_client_id" autocomplete="off" spellcheck="false" aria-describedby="twitch_client_idError">
+      <p class="error" id="twitch_client_idError"></p>
+      <div class="saverow">
+        <button type="submit" class="act" id="twSave" disabled>Save</button>
+        <span id="twMessage" role="status"></span>
+      </div>
+      <p class="restart" id="twRestart" hidden>Channel and Client ID are used after you quit Tunic Bridge and open it again.</p>
+    </form>
+
+    <h3>Chat rules</h3>
+    <form id="chatForm" novalidate>
+      <label class="toggle"><input type="checkbox" id="c_enabled"> <b>Chat can change the colors</b></label>
+      <label class="toggle"><input type="checkbox" id="c_mods_only"> <b>Only mods (and you)</b></label>
+      <label for="c_prefix">Command</label>
+      <input id="c_prefix" autocomplete="off" spellcheck="false" aria-describedby="c_prefixError">
+      <p class="error" id="c_prefixError"></p>
+      <div class="three">
+        <div><label for="c_user_cooldown">Viewer wait <span>(s)</span></label><input id="c_user_cooldown" inputmode="decimal" aria-describedby="c_user_cooldownError"><p class="error" id="c_user_cooldownError"></p></div>
+        <div><label for="c_global_cooldown">Anyone wait <span>(s)</span></label><input id="c_global_cooldown" inputmode="decimal" aria-describedby="c_global_cooldownError"><p class="error" id="c_global_cooldownError"></p></div>
+        <div><label for="c_max_per_minute">Per minute <span>(0 = no limit)</span></label><input id="c_max_per_minute" inputmode="numeric" aria-describedby="c_max_per_minuteError"><p class="error" id="c_max_per_minuteError"></p></div>
+      </div>
+
+      <h3>Channel points, bits, tips, hype train</h3>
+      <label class="toggle"><input type="checkbox" id="c_redemptions_enabled"> <b>Channel point rewards change colors</b></label>
+      <label for="c_redemption_rewards">Rewards that count <span>(titles or ids, comma separated)</span></label>
+      <input id="c_redemption_rewards" autocomplete="off" spellcheck="false">
+      <label class="toggle"><input type="checkbox" id="c_bits_enabled"> <b>Bits cheers change colors</b></label>
+      <label for="c_bits_min">Bits needed</label>
+      <input id="c_bits_min" inputmode="numeric" aria-describedby="c_bits_minError">
+      <p class="error" id="c_bits_minError"></p>
+      <label class="toggle"><input type="checkbox" id="c_tips_enabled"> <b>StreamElements tips change colors</b></label>
+      <label for="c_tips_min">Tip needed <span>(in the tip's own currency)</span></label>
+      <input id="c_tips_min" inputmode="decimal" aria-describedby="c_tips_minError">
+      <p class="error" id="c_tips_minError"></p>
+      <label class="toggle"><input type="checkbox" id="c_hype_train_enabled"> <b>Listen for hype trains</b></label>
+      <label class="toggle"><input type="checkbox" id="c_hype_train_rainbow"> <b>A hype train cycles the tunics through a rainbow</b></label>
+      <div class="saverow">
+        <button type="submit" class="act" id="chatSave" disabled>Save chat rules</button>
+        <span id="chatMessage" role="status"></span>
+      </div>
+      <p class="hint">More (blocked colors, allowed tunics, replies, rainbow speed) is in the picker's Twitch panel.</p>
+    </form>
+
+    <h3>StreamElements token</h3>
+    <form id="seForm" novalidate autocomplete="off">
+      <label for="seToken">Overlay token or JWT <span>(for tips; it is stored on this computer and never shown again)</span></label>
+      <input id="seToken" type="password" autocomplete="off" spellcheck="false" aria-describedby="seError">
+      <p class="error" id="seError"></p>
+      <div class="saverow">
+        <button type="submit" class="act" id="seSave">Save token</button>
+        <button type="button" class="act plain" id="seDelete" disabled>Delete token</button>
+        <span id="seMessage" role="status"></span>
+      </div>
+    </form>
   </section>
 </main>
 <script src="/logic.js"></script>
