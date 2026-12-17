@@ -4,7 +4,7 @@ Viewers tip through your StreamElements tip page and write a color as the messag
 
 1. In the StreamElements dashboard, click your avatar (top right), select your channel name, choose the channel and copy the **Overlay Token** (or the **JWT** if the overlay token is refused). Treat it like a password and don't show it on stream.
 2. In the Tunic Bridge app, paste it into **StreamElements token** on the settings page and press **Save token**. Or, with the command line, on the bridge's machine run `python tools/live_bridge.py --streamelements-login` and paste it at the hidden prompt. Use the same `--config-dir` as the bridge, if you set one.
-3. Start the bridge, open **Channel points, bits and tips** in the picker, tick **Tips change colors** and set **Minimum tip amount**.
+3. Start the Tunic Bridge app (or the command line bridge), open **Channel points, bits and tips** in the picker, tick **Tips change colors** and set **Minimum tip amount**.
 4. Press **Connect** (or Disconnect, then Connect, if it was already connected). The panel says **Listening for StreamElements tips**.
 
 The whole tip message is read like what follows `!tunic` in chat, with or without typing `!tunic`. The same settings apply:

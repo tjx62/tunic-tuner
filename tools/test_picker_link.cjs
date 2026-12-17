@@ -46,7 +46,7 @@ function page(reply, target) {
   for (const target of ['soh', 'retroarch', 'pj64', 'azahar']) {
     const p = page(null, target);
     await p.tick(true);
-    assert.strictEqual(p.els.liveStatus.textContent, 'Bridge not found (start tools/live_bridge.py)');
+    assert.strictEqual(p.els.liveStatus.textContent, 'Bridge not found (start the Tunic Bridge app)');
     assert.strictEqual(p.els.liveGet.hidden, false, 'shown with no bridge');
     p.state.reply = { bridge: true, sail: true, soh: false, retroarch: false };   // bridge there, game not
     await p.poll();
@@ -166,7 +166,7 @@ async function azahar() {
   assert.strictEqual(status(), 'Only the Europe version');
   p.state.reply = null;
   await p.restore();
-  assert.strictEqual(status(), 'Bridge not found (start tools/live_bridge.py)');
+  assert.strictEqual(status(), 'Bridge not found (start the Tunic Bridge app)');
 
   // RetroArch has nothing to restore
   const ra = page({ bridge: true, retroarch: true }, 'retroarch');

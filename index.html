@@ -315,9 +315,9 @@
         <li data-g="ra">In RetroArch turn on <b>Settings &rarr; Network &rarr; Network Commands</b> (port 55355), then start OoT with Mupen64Plus-Next. See the <a href="https://github.com/tjx62/tunic-tuner/blob/main/docs/RetroArch.md#supported-n64-builds" target="_blank" rel="noopener noreferrer">supported NTSC, PAL and GameCube builds</a>.</li>
         <li data-g="soh">In Ship of Harkinian turn on <b>Network &rarr; Sail &rarr; Enable</b> (it connects to <code>127.0.0.1:43384</code>, where the bridge listens). Unticking Live puts the vanilla colors back.</li>
         <li data-g="azahar">In Azahar, with no game running, turn on <b>Emulation &rarr; Configure &rarr; Debug &rarr; Enable RPC server</b>, then start Ocarina of Time 3D (<b>Europe</b> or <b>USA Rev 1</b>) and load a save. Unticking Live puts the game's own colors back. The RPC server has no password and is open to your whole network, so only use it on a network you trust.</li>
-        <li>Start the bridge from the app folder: <code>python tools/live_bridge.py</code> (Python 3, nothing to install). It listens on <code>127.0.0.1:8814</code>.</li>
+        <li>Start the <b>Tunic Bridge app</b> (<a href="https://github.com/tjx62/tunic-tuner/releases/latest" target="_blank" rel="noopener noreferrer">download <code>TunicBridge.exe</code> or <code>TunicBridge-linux-x86_64</code></a>, no Python needed). Its settings page is at <code>127.0.0.1:8814</code>. Alternative for developers: <code>python tools/live_bridge.py</code> from the repo folder.</li>
         <li>Tick <b>Live</b> above. It says <b>Connected</b> once the bridge reaches the game.</li>
-        <li>Run the bridge on the same machine as your browser, not in Docker (even if the app is in Docker).<span data-g="ra"> If RetroArch is on another machine, start the bridge with <code>--retroarch HOST:55355</code>.</span><span data-g="azahar"> If Azahar is on another machine, start the bridge with <code>--azahar HOST:45987</code>.</span></li>
+        <li>Run the bridge on the same machine as your browser, not in Docker (even if the app is in Docker).<span data-g="ra"> If RetroArch is on another machine, set <b>RetroArch</b> to <code>HOST:55355</code> in the app's settings (command line: <code>--retroarch HOST:55355</code>).</span><span data-g="azahar"> If Azahar is on another machine, set <b>Azahar</b> to <code>HOST:45987</code> in the app's settings (command line: <code>--azahar HOST:45987</code>).</span></li>
       </ol>
       <label class="liveurl">Bridge address <input id="liveUrl" value="http://127.0.0.1:8814" spellcheck="false"></label>
     </details>
@@ -915,7 +915,7 @@
         else if(j.soh){ say('Connected to Ship of Harkinian','ok'); if(last!==body()) send(); }
         else { last=null; say('Waiting for SoH (Network > Sail > Enable)','bad'); }
       } else retroarchStatus(j);
-    }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start tools/live_bridge.py)','bad',true); } })
+    }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start the Tunic Bridge app)','bad',true); } })
     .then(function(){ if(on.checked) pollT=setTimeout(poll,tgt.value==='soh'?1000:2000); });
   }
   /* /status: retroarch = RetroArch answers; retroarch_game.state = ready (message names the build) |
@@ -967,7 +967,7 @@
       seq++; seen=null;
       if(r.ok) return null;
       return r.json().then(function(j){ return j.error; });
-    }).catch(function(){ seq++; seen=null; return 'Bridge not found (start tools/live_bridge.py)'; });
+    }).catch(function(){ seq++; seen=null; return 'Bridge not found (start the Tunic Bridge app)'; });
   }
   /* Live goes off too, or the next poll could paint the picked color straight back */
   document.getElementById('liveRestore').addEventListener('click',function(){
