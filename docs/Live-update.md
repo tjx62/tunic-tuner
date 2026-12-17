@@ -13,6 +13,7 @@ Tick **Live** in the picker and the tunic changes in the running game while you 
 | Ocarina of Time (N64 NTSC, PAL and GameCube builds) | RetroArch + Mupen64Plus-Next | [RetroArch (N64)](RetroArch.md) |
 | Ocarina of Time (PC port) | Ship of Harkinian 9.x | [Ship of Harkinian](Ship-of-Harkinian.md) |
 | Ocarina of Time 3D (Europe, USA Rev 1) | Azahar | [Azahar (3DS)](Azahar.md) |
+| Ocarina of Time (N64 NTSC-U 1.2) | Project64 4.x (Windows) | [Project64](Project64.md) |
 
 The Switch 2 remake models are preview only: no live update.
 
@@ -27,4 +28,4 @@ The Switch 2 remake models are preview only: no live update.
 - The bridge only accepts requests from pages on `localhost` / `127.0.0.1`.
 
 ## Which game gets the color
-The picker sends to the game picked in its *Game* list. Colors from [Twitch](Twitch-chat.md) go to the game last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch with a supported game, else Azahar with Ocarina of Time 3D.
+The picker sends to the game picked in its *Game* list. Colors from [Twitch](Twitch-chat.md) go to the game last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch with a supported game, else Azahar with Ocarina of Time 3D, else Project64 if its script is connected.

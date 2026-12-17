@@ -15,6 +15,7 @@ These pages live in the repo's [`docs/`](https://github.com/tjx62/tunic-tuner/tr
 - [RetroArch (N64)](RetroArch.md): Mupen64Plus-Next, supported N64 and GameCube builds
 - [Ship of Harkinian](Ship-of-Harkinian.md): the PC port, over Sail
 - [Azahar (3DS)](Azahar.md): Ocarina of Time 3D, with the optional tunic mod
+- [Project64](Project64.md): Project64 4.x on Windows, through a script inside the emulator
 
 ## Let your stream choose
 - [Twitch chat](Twitch-chat.md): sign in, `!tunic` commands, rules and settings, replies
