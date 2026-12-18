@@ -34,6 +34,22 @@ Checked: a `Host: evil.example` request and a request with `Origin: http://local
 
 CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`, line 18), because the picker can be served from any port. Other origins get 403 before anything runs. There is **no `Host` check** and no credential.
 
+#### Hosted picker origin (`https://tjx62.github.io`)
+
+Players may open the picker from GitHub Pages and use Live against the bridge on their own computer. The bridge therefore also accepts an **explicit allowlist** of page origins, matched exactly (scheme + host + port, no wildcard, never `*`):
+
+- the loopback origins above;
+- `https://tjx62.github.io` (`HOSTED_ORIGIN`), always;
+- extra origins from `--allow-origin ORIGIN` (repeatable, on `tools/live_bridge.py` and the app) or `TUNIC_BRIDGE_ORIGINS` (comma separated), for testing. They must be `https://host[:port]` (or loopback); a wildcard, path, or `http://` on a non-loopback host is refused at start-up. They are not a saved setting, so no page can widen the list.
+
+Everything else, including lookalikes (`https://tjx62.github.io.evil.com`, `http://tjx62.github.io`, `https://evil.github.io`, `Origin: null`), gets 403 on every route and on `OPTIONS` (`tests/test_hosted_origin.py`). Preflights from allowed origins also carry `Access-Control-Allow-Private-Network: true`.
+
+**What the hosted origin can do:** exactly what a localhost page can do today: change tunic colours and read or replace the chat settings (the table below). **No token passes through the page**: Twitch and StreamElements tokens stay in the bridge app, and no endpoint returns or accepts one. The app's own settings page and the StreamElements token routes still require the app's own `Host` and `Origin`, so the hosted origin cannot reach them.
+
+**Trust moves to the origin.** Whoever can publish to `tjx62.github.io/tunic-tuner` (a compromised GitHub account or Pages deployment) can run script that talks to every bridge. That is the same reach as a hostile localhost page (risk 1), limited to colours and chat settings. Keep the account on two-factor sign-in and the Pages source to this repo's reviewed `main`.
+
+**Browser side.** Chrome and Edge (Local Network Access, "Apps on device") and Firefox ask the user before a public https page may call `127.0.0.1`; if refused, the fetch fails and the picker says what to allow. Safari blocks `http://127.0.0.1` from https pages as mixed content, so Live from the hosted page does not work there: use the local picker (`Start.bat`, Docker). These prompts are a second gate, not a replacement for the origin allowlist.
+
 | Endpoint | What it can do |
 |---|---|
 | `GET /status`, `/state` | Whether the game is connected; last colours sent |

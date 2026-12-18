@@ -8,6 +8,7 @@ import argparse, os, signal, sys, threading, webbrowser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # so `python app/bridge_app.py` finds `app`
+import bridge as bridge_pkg
 from app import autostart, server, settings, single_instance, tray
 from app.version import VERSION
 
@@ -31,10 +32,17 @@ def main(argv=None, opener=webbrowser.open, stop=None):
     """`opener` and `stop` (an Event that ends a --no-tray run) are there for tests."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--no-tray', action='store_true', help='run without a tray icon')
+    p.add_argument('--allow-origin', action='append', default=[], metavar='ORIGIN',
+                   help='also accept this page origin, exactly, e.g. https://localhost:8443 (repeatable; https only; '
+                        'the hosted picker is always accepted). Also: TUNIC_BRIDGE_ORIGINS, comma separated')
     p.add_argument('--quit-file', type=Path, help=argparse.SUPPRESS)   # quit once this file exists (smoke test)
     path = settings.settings_path()
     ensure_streams(path.parent)
     a = p.parse_args(argv)
+    try:
+        origins = [bridge_pkg.clean_origin(o) for o in a.allow_origin] + bridge_pkg.origins_from_env()
+    except ValueError as e:
+        p.error(str(e))
 
     instance = single_instance.Instance(path.parent)
     if not instance.acquire():
@@ -47,7 +55,7 @@ def main(argv=None, opener=webbrowser.open, stop=None):
         config = settings.load(path)
         auto = autostart.default()
         try:
-            bridge = server.Bridge(config, path, auto)
+            bridge = server.Bridge(config, path, auto, extra_origins=origins)
         except OSError as e:
             print('Port %d not available (%s). Is tools/live_bridge.py already running? Settings: %s'
                   % (config['http_port'], e, path), file=sys.stderr)
