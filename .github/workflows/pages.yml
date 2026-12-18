@@ -1,0 +1,59 @@
+# Hosted picker (issue #145). Pull requests build and check the static site only.
+# Publishing to GitHub Pages is manual: Actions -> pages -> Run workflow (the
+# maintainer's step; needs Settings -> Pages -> Source: "GitHub Actions" once).
+name: pages
+
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'app3d.js'
+      - 'chat.js'
+      - 'chat_logic.js'
+      - 'cosmetics.js'
+      - 'vendor/**'
+      - 'tools/build_pages.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      # Copies only what the page loads into _site, prints sizes, and fails on a
+      # remote (CDN) URL, a missing file or a file/site over the size limits.
+      - run: python tools/build_pages.py --out _site
+      - run: python -m unittest tools.test_build_pages
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
