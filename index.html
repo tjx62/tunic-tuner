@@ -883,6 +883,12 @@
   function base(){ return urlEl.value.replace(/\/+$/,''); }
   var getEl=document.getElementById('liveGet');
   /* noBridge: nothing answered, so offer the app download next to the message */
+  /* A hosted https page (not localhost) calling the bridge on this computer: the browser may block it. Say what to do. */
+  window.tunicBridgeDown=function(){
+    var l=window.location||{}, h=l.hostname, hosted=l.protocol==='https:' && h!=='localhost' && h!=='127.0.0.1' && h!=='[::1]';
+    return hosted ? 'Bridge not reachable. If the Bridge app is running, allow this site to reach apps on this device (Chrome/Edge/Firefox: the address-bar prompt, or Site settings). Safari can\'t do this from the hosted page: use the local picker.'
+                  : 'Bridge not found (start the Tunic Bridge app)';
+  };
   function say(t,c,noBridge){ st.textContent=t; st.className=c||''; getEl.hidden=!noBridge; }
   function body(){ return JSON.stringify(X.tunicHexes(window.tunicColors)); }
   function send(){
@@ -915,7 +921,7 @@
         else if(j.soh){ say('Connected to Ship of Harkinian','ok'); if(last!==body()) send(); }
         else { last=null; say('Waiting for SoH (Network > Sail > Enable)','bad'); }
       } else retroarchStatus(j);
-    }).catch(function(){ if(on.checked){ last=null; say('Bridge not found (start the Tunic Bridge app)','bad',true); } })
+    }).catch(function(){ if(on.checked){ last=null; say(window.tunicBridgeDown(),'bad',true); } })
     .then(function(){ if(on.checked) pollT=setTimeout(poll,tgt.value==='soh'?1000:2000); });
   }
   /* /status: retroarch = RetroArch answers; retroarch_game.state = ready (message names the build) |
@@ -967,7 +973,7 @@
       seq++; seen=null;
       if(r.ok) return null;
       return r.json().then(function(j){ return j.error; });
-    }).catch(function(){ seq++; seen=null; return 'Bridge not found (start the Tunic Bridge app)'; });
+    }).catch(function(){ seq++; seen=null; return window.tunicBridgeDown(); });
   }
   /* Live goes off too, or the next poll could paint the picked color straight back */
   document.getElementById('liveRestore').addEventListener('click',function(){

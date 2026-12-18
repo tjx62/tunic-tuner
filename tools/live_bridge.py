@@ -42,7 +42,7 @@ import argparse, getpass, os, sys
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo root, for bridge/
-from bridge import AZAHAR_PORT, BASE, PJ64_PORT, SAIL_PORT, TUNICS, Azahar, Core, Pj64, RetroArch, Sail, TwitchService, clean_channel, make_handler   # noqa: E402 (BASE, TUNICS: tests)
+from bridge import AZAHAR_PORT, BASE, PJ64_PORT, SAIL_PORT, TUNICS, Azahar, Core, Pj64, RetroArch, Sail, TwitchService, clean_channel, clean_origin, make_handler, origins_from_env   # noqa: E402 (BASE, TUNICS: tests)
 from bridge.services import build_services   # noqa: E402
 from bridge.stream_tips import TipTokenStore   # noqa: E402
 from bridge.twitch_auth import CLIENT_ID, default_config_dir   # noqa: E402
@@ -56,6 +56,9 @@ def build_parser():
     p.add_argument('--azahar', default='127.0.0.1:%d' % AZAHAR_PORT, help='Azahar RPC server host:port (default %(default)s)')
     p.add_argument('--sail-port', type=int, default=SAIL_PORT, help='TCP port Ship of Harkinian connects to (default 43384; 0 = off)')
     p.add_argument('--pj64-port', type=int, default=PJ64_PORT, help='TCP port the Project64 script connects to (default %(default)s; 0 = off)')
+    p.add_argument('--allow-origin', action='append', default=[], metavar='ORIGIN',
+                   help='also accept this page origin, exactly, e.g. https://localhost:8443 (repeatable; https only; '
+                        'the hosted picker https://tjx62.github.io is always accepted). Also: TUNIC_BRIDGE_ORIGINS, comma separated')
     p.add_argument('--twitch', action='store_true', help='read Twitch chat from the start (needs an earlier sign-in)')
     p.add_argument('--twitch-channel', help="channel whose chat to read (default: the signed-in account's)")
     p.add_argument('--twitch-client-id', default=CLIENT_ID, help='Client ID of your own Twitch app (public client)')
@@ -86,11 +89,15 @@ def main():
         channel = clean_channel(a.twitch_channel)
     except ValueError as e:
         p.error(str(e))
+    try:
+        origins = [clean_origin(o) for o in a.allow_origin] + origins_from_env()
+    except ValueError as e:
+        p.error(str(e))
     svc = build_services(a.retroarch, a.azahar, a.bind, a.sail_port, a.pj64_port, channel, a.twitch_client_id, a.config_dir)
     for line in svc.warnings:
         print(line, file=sys.stderr)
     ra, twitch = svc.ra, svc.twitch
-    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, svc.sail, core=svc.core, twitch=twitch))
+    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(ra, svc.sail, core=svc.core, twitch=twitch, extra_origins=origins))
     print('Tunic Tuner bridge on http://%s:%d -> RetroArch %s:%d (Ctrl+C to stop)' % (a.bind, a.port, ra.addr[0], ra.addr[1]))
     for line in svc.waiting_lines():
         print(line)

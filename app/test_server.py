@@ -139,6 +139,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(settings.load(self.path), self.config)
         self.assertEqual(request(self.url + 'settings', change, {'Origin': self.url.rstrip('/')})[0], 200)
 
+    def test_hosted_picker_origin_reaches_the_picker_routes_but_not_settings(self):
+        hosted = {'Origin': 'https://tjx62.github.io'}
+        code, _ = request(self.url + 'status', headers=hosted)
+        self.assertEqual(code, 200)
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'https://tjx62.github.io.evil.com'})[0], 403)
+        for route, body in (('settings', {'game_target': 'soh'}), ('streamelements/token', {'token': 'x'}), ('update', {})):
+            self.assertEqual(request(self.url + route, body, hosted)[0], 403, route)
+        self.assertEqual(request(self.url + 'settings', headers=hosted)[0], 403)
+        self.assertEqual(settings.load(self.path), self.config)
+
     def test_start_with_os(self):
         for on in (True, False):
             code, body = request(self.url + 'settings', {'start_with_os': on})
