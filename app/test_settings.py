@@ -42,6 +42,12 @@ class SettingsTests(unittest.TestCase):
                                          'retroarch': 'nohost', 'extra': 1}), encoding='utf-8')
         self.assertEqual(settings.load(self.path), dict(settings.DEFAULTS, sail_port=5))
 
+    def test_targets(self):
+        for target in ('soh', 'retroarch', 'azahar', 'pj64'):
+            self.assertIsNone(settings.problem('game_target', target), target)
+        for bad in ('pj65', 'Project64', '', None):
+            self.assertIsNotNone(settings.problem('game_target', bad), bad)
+
     def test_validation(self):
         for key, value in (('http_port', 0), ('http_port', 65536), ('http_port', '80'), ('sail_port', -1),
                            ('retroarch', ':1'), ('retroarch', 'h:0'), ('retroarch', 'h:x'), ('retroarch', 5),

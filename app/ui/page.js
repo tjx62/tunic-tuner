@@ -20,8 +20,13 @@
     if ($(prefix + 'Hint').textContent !== s.hint) $(prefix + 'Hint').textContent = s.hint;
   }
 
+  function parsePj64Port() {
+    var v = String($('pj64_port').value).trim();
+    return /^\d+$/.test(v) ? Number(v) : undefined;
+  }
+
   function showGame() {
-    if (target && lastStatus !== undefined) show('game', U.gameStatus(target, lastStatus));
+    if (target && lastStatus !== undefined) show('game', U.gameStatus(target, lastStatus, parsePj64Port()));
   }
 
   function setTarget(value) {

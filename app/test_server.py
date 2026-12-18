@@ -1,5 +1,5 @@
 """The bridge started in-process on spare ports: the settings API, the page and the core endpoints."""
-import json, socket, tempfile, time, unittest, urllib.error, urllib.request
+import json, re, socket, tempfile, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 from app import server, settings
@@ -100,6 +100,19 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get_json('settings'),
                          {'settings': self.config, 'defaults': settings.DEFAULTS, 'restart_required': False,
                           'autostart': {'supported': True, 'label': 'Fake start'}})
+
+    def test_post_pj64_target(self):
+        code, _ = request(self.url + 'settings', {'game_target': 'pj64'})
+        self.assertEqual(code, 200)
+        self.assertEqual(settings.load(self.path)['game_target'], 'pj64')
+
+    def test_every_page_target_is_accepted(self):
+        html = (Path(server.__file__).parent / 'ui' / 'index.html').read_text(encoding='utf-8')
+        targets = re.findall(r'data-target="([^"]+)"', html)
+        self.assertTrue(targets)
+        for target in targets:
+            self.assertIn(target, server.GAMES)
+            self.assertIsNone(settings.problem('game_target', target), target)
 
     def test_post_valid(self):
         code, body = request(self.url + 'settings', {'game_target': 'soh'})
