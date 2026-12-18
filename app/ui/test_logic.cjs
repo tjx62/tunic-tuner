@@ -181,6 +181,8 @@ assert.strictEqual(tv({ running: true, tips: { has_token: true, running: true, c
 assert.strictEqual(tv({ running: true, tips: { has_token: true, running: true, connected: true } }).next, '');
 assert.deepStrictEqual([tv({ running: true, tips: { has_token: true, connected: false, last_error: 'login refused' } }).text,
   tv({ running: true, tips: { has_token: true, connected: false, last_error: 'x' } }).bad], ['Not connected: login refused', true]);
+assert.strictEqual(tv({ running: true }).text, 'Not listening yet');
+assert.match(tv({ running: true }).next, /^Press Disconnect, then Connect in the Twitch chat section/);
 assert.strictEqual(U.tipsView(null).text, '');
 assert.match(U.tokenSavedMessage({ signed_in: false, tips: { has_token: true } }), /^Saved\. Sign in with Twitch above first/);
 assert.match(U.tokenSavedMessage({ signed_in: true, tips_enabled: true, running: false, tips: { has_token: true } }), /^Saved\. Next: press Connect/);

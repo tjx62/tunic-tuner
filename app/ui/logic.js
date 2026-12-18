@@ -187,7 +187,7 @@
     if (t.connected) return { text: 'Listening for StreamElements tips', next: '', bad: false };
     if (t.last_error) return { text: 'Not connected: ' + t.last_error, next: next, bad: true };
     if (t.running) return { text: 'Connecting to StreamElements…', next: '', bad: false };
-    return { text: 'Not listening yet', next: next, bad: false };
+    return { text: 'Not listening yet', next: next || 'Press Disconnect, then Connect in the Twitch chat section above.', bad: false };
   }
 
   /* The message after saving the token: what is left to do, or that tips are on. */

@@ -6,7 +6,7 @@ Viewers tip through your StreamElements tip page and write a color as the messag
 2. In the Tunic Bridge app, **sign in with Twitch** (Twitch chat section): tips are only read while the bridge is connected to your chat. The Connect button appears once you are signed in.
 3. Paste the token into **StreamElements token** on the settings page and press **Save token**. Or, with the command line, on the bridge's machine run `python tools/live_bridge.py --streamelements-login` and paste it at the hidden prompt. Use the same `--config-dir` as the bridge, if you set one.
 4. Tick **StreamElements tips change colors**, set the tip needed and press **Save chat rules**. (The picker's Twitch panel has the same switch under **Channel points, bits and tips**.)
-5. Press **Connect** in the app's **Twitch chat** section (the first button there). If chat was already connected you don't need to Disconnect and Connect: saving the token or the chat rules starts the tips reader at once.
+5. Press **Connect** in the app's **Twitch chat** section (the first button there). If chat was already connected, saving the token or the chat rules starts the tips reader at once.
 
 Where you see that it works:
 - **App page**, StreamElements token section: **Listening for StreamElements tips**, or **No token saved**, **Tips off (...)**, **Not connected: <reason>**. The same page says what to do next (sign in, tick the switch, press Connect). The channel points and bits switches get the same kind of line.
