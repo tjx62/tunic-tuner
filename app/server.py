@@ -19,7 +19,7 @@ FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
          '/page.js': ('page.js', 'text/javascript; charset=utf-8')}
 TWITCH_ROUTES = ('/twitch/', '/chat/')
 PICKER_ROUTES = ('/status', '/state', '/colors', '/restore')
-GAMES = {'retroarch': 'RetroArch', 'soh': 'Ship of Harkinian', 'azahar': 'Azahar'}
+GAMES = {'retroarch': 'RetroArch', 'soh': 'Ship of Harkinian', 'azahar': 'Azahar', 'pj64': 'Project64'}
 # the servers read these once, at start
 RESTART_KEYS = ('http_port', 'sail_port', 'retroarch', 'azahar', 'pj64_port', 'bind', 'twitch_channel', 'twitch_client_id')
 LOCAL_NAMES = ('127.0.0.1', 'localhost')

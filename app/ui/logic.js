@@ -61,7 +61,7 @@
   }
 
   /* status: the GET /status reply, or null when the bridge did not answer. -> {level, text, hint} */
-  function gameStatus(target, status) {
+  function gameStatus(target, status, pj64Port) {
     if (!status) return view('bad', 'Bridge not reachable', 'Is Tunic Bridge still running?');
     if (target === 'soh') {
       if (!status.sail) return view('bad', 'Sail is off', 'Set a Sail port other than 0 that is free, then restart Tunic Bridge.');
@@ -69,6 +69,7 @@
       return view('wait', 'Waiting for Ship of Harkinian', 'In the game: Network > Sail > Enable.');
     }
     if (target === 'pj64') {
+      if (pj64Port === 0) return view('bad', 'Project64 is off', 'Set a Project64 port other than 0 that is free, then restart Tunic Bridge.');
       if (status.pj64) return view('ok', 'Project64 connected', '');
       return view('wait', 'Project64 not found', 'In Project64 4.x open Debugger > Scripts and run tunic-bridge.js.');
     }

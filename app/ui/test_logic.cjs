@@ -31,6 +31,9 @@ assert.strictEqual(level('pj64', s({ pj64: false, retroarch: true })), 'wait'); 
 assert.strictEqual(level('pj64', s({ pj64: true })), 'ok');
 assert.strictEqual(U.gameStatus('pj64', s({ pj64: true })).text, 'Project64 connected');
 assert.ok(U.gameStatus('pj64', s({})).hint.includes('tunic-bridge.js'));
+assert.strictEqual(U.gameStatus('pj64', s({}), 0).text, 'Project64 is off');
+assert.strictEqual(U.gameStatus('pj64', s({ pj64: true }), 0).level, 'bad');
+assert.strictEqual(U.gameStatus('pj64', s({}), 5000).text, 'Project64 not found');
 assert.ok(require('fs').readFileSync(__dirname + '/index.html', 'utf8').includes('data-target="pj64"'));
 
 // RetroArch: the detected build, or why nothing is written

@@ -18,7 +18,7 @@ DEFAULTS = {
     'twitch_channel': '',                # '' = the signed-in account's channel
     'twitch_client_id': CLIENT_ID,       # your own Twitch app (public client)
 }
-TARGETS = ('soh', 'retroarch', 'azahar')
+TARGETS = ('soh', 'retroarch', 'azahar', 'pj64')
 
 
 def config_dir(platform=None, env=None):
@@ -52,7 +52,7 @@ def split_hostport(text):
 def problem(key, value):
     """Why `value` is not valid for setting `key`, or None when it is."""
     if key == 'game_target':
-        return None if value in TARGETS else 'must be "soh", "retroarch" or "azahar"'
+        return None if value in TARGETS else 'must be "soh", "retroarch", "azahar" or "pj64"'
     if key == 'http_port':
         return None if _port(value, 1) else 'must be a whole number from 1 to 65535'
     if key == 'sail_port':
