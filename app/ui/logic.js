@@ -183,7 +183,7 @@
       : 'Next: ' + tickStep + ', then ' + chatStep + '.';
     else if (!s.running) next = 'Next: ' + chatStep + '. Tips are read while the bridge is connected to your chat.';
     if (!t.has_token) return { text: 'No token saved', next: next, bad: false };
-    if (!s.tips_enabled) return { text: 'Tips off (tick "StreamElements tips change colors" and press Save chat rules)', next: next, bad: false };
+    if (!s.tips_enabled) return { text: 'Tips off', next: next, bad: false };
     if (t.connected) return { text: 'Listening for StreamElements tips', next: '', bad: false };
     if (t.last_error) return { text: 'Not connected: ' + t.last_error, next: next, bad: true };
     if (t.running) return { text: 'Connecting to StreamElements…', next: '', bad: false };

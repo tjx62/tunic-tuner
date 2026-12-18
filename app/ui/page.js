@@ -94,7 +94,7 @@
     });
     var t = U.tokenView(twStatus);
     var tv = U.tipsView(twStatus);
-    var line = tv.text + (tv.next ? ' ' + tv.next : '');
+    var line = tv.text + (tv.next ? '. ' + tv.next : '');
     if ($('seStatus').textContent !== line) $('seStatus').textContent = line;
     $('seStatus').classList.toggle('bad', tv.bad);
     var ev = U.eventsView(twStatus);

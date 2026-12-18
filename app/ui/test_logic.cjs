@@ -174,7 +174,7 @@ const tv = (o) => U.tipsView(Object.assign({ signed_in: true, running: false, ti
   tips: { has_token: true, running: false, connected: false, last_error: null } }, o));
 assert.strictEqual(tv({ tips: { has_token: false } }).text, 'No token saved');
 assert.match(tv({ signed_in: false }).next, /^Sign in with Twitch above first: tips are read while the bridge is connected to your chat\.$/);
-assert.match(tv({ tips_enabled: false }).text, /^Tips off \(tick "StreamElements tips change colors"/);
+assert.strictEqual(tv({ tips_enabled: false }).text, 'Tips off');
 assert.match(tv({ tips_enabled: false }).next, /tick "StreamElements tips change colors", press Save chat rules, then press Connect in the Twitch chat section above/);
 assert.match(tv({}).next, /press Connect in the Twitch chat section above/);
 assert.strictEqual(tv({ running: true, tips: { has_token: true, running: true, connected: true } }).text, 'Listening for StreamElements tips');
