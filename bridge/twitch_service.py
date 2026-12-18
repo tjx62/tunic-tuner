@@ -124,6 +124,10 @@ class TwitchService:
             else:
                 self.events.disconnect()
 
+    def tips_token_changed(self):
+        """A StreamElements token was saved: start (or restart) tips if chat is running and tips are on."""
+        self._sync_events()
+
     def _load_config(self):
         try:
             with open(self.config_path, encoding='utf-8') as f:

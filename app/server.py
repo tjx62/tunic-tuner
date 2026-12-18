@@ -146,8 +146,8 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                 log.add('Could not save the StreamElements token')
                 return self._reply(500, {'error': 'could not save the token'})
             log.add('StreamElements token saved')
-            if twitch is not None and twitch.tips.status().get('running'):
-                twitch.tips.connect()        # a running reader picks up the new token
+            if twitch is not None:
+                twitch.tips_token_changed()      # starts or restarts tips if chat runs and tips are on
             self._reply(200, {'has_token': True})
 
         def do_PUT(self):

@@ -1,5 +1,5 @@
 """The StreamElements token routes: app's own page only, and the token never leaves the file (fakes, no network)."""
-import io, json, logging, os, time, unittest
+import io, json, logging, os, time, unittest, unittest.mock
 from pathlib import Path
 
 from app import server
@@ -42,6 +42,13 @@ class TipTwitch(FakeTwitch):
         super().__init__(*a, **k)
         self.events = FakeEvents()
         self.tips = FakeTips(TipTokenStore(os.path.join(self.config_dir, 'streamelements_token.json')))
+        self.tips_on = True
+
+    def tips_token_changed(self):        # TwitchService's rule: tips follow chat and the tips switch
+        if self.joined and self.tips_on:
+            self.tips.connect()
+        else:
+            self.tips.disconnect()
 
 
 class TokenTests(Base):
@@ -73,7 +80,39 @@ class TokenTests(Base):
         self.assertEqual(self.delete()[0], 200)         # already gone is fine
         self.assertEqual(self.tips.calls[-1], 'disconnect')
 
+    def test_first_token_starts_tips_when_chat_already_runs(self):
+        self.bridge.twitch.joined = True
+        self.assertFalse(self.tips.status()['has_token'])
+        code, body = request(self.url + 'streamelements/token', {'token': TOKEN})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.tips.calls, ['connect'])
+        self.assertNotIn(TOKEN, body.decode())
+
+    def test_saving_a_token_starts_nothing_when_chat_is_not_running(self):
+        request(self.url + 'streamelements/token', {'token': TOKEN})
+        self.assertNotIn('connect', self.tips.calls)
+
+    def test_deleting_the_token_stops_tips(self):
+        self.bridge.twitch.joined = True
+        request(self.url + 'streamelements/token', {'token': TOKEN})
+        self.delete()
+        self.assertEqual(self.tips.calls, ['connect', 'disconnect'])
+
+    def test_service_rule_starts_tips_only_with_chat_and_switch(self):
+        from types import SimpleNamespace as NS
+        from bridge.twitch_service import TwitchService
+        for running, on, want in ((True, True, 'connect'), (True, False, 'disconnect'), (False, True, 'disconnect')):
+            calls = []
+            svc = NS(link_lock=__import__('threading').Lock(), chat=NS(status=lambda r=running: {'running': r}),
+                     rules=NS(config=NS(tips_enabled=on)), tips=NS(connect=lambda: calls.append('connect'),
+                     disconnect=lambda: calls.append('disconnect')), events=NS(want=lambda w: None, connect=lambda: None,
+                     disconnect=lambda: None), auth=NS(has_scope=lambda s: False))
+            with unittest.mock.patch('bridge.twitch_service.subscriptions', lambda c: []):
+                TwitchService._sync_events(svc)
+            self.assertEqual(calls, [want])
+
     def test_a_running_tips_reader_is_restarted_on_save(self):
+        self.bridge.twitch.joined = True
         self.tips.calls.append('connect')
         request(self.url + 'streamelements/token', {'token': TOKEN})
         self.assertEqual(self.tips.calls, ['connect', 'connect'])
