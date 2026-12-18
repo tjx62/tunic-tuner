@@ -1,6 +1,9 @@
 """App settings: a small JSON file in the user's app-data folder. Standard library only."""
-import json, os, sys
+import ipaddress, json, os, re, sys
 from pathlib import Path
+
+from bridge import PJ64_PORT, clean_channel
+from bridge.twitch_auth import CLIENT_ID
 
 DEFAULTS = {
     'game_target': 'retroarch',          # the bridge API's default target
@@ -9,8 +12,13 @@ DEFAULTS = {
     'retroarch': '127.0.0.1:55355',
     'azahar': '127.0.0.1:45987',         # Azahar's RPC server
     'start_with_os': False,              # start when the user signs in
+    'pj64_port': PJ64_PORT,              # Project64 script connects here; 0 = off
+    'bind': '127.0.0.1',                 # address the HTTP port and the game ports listen on
+    'twitch_connect_on_start': False,    # read Twitch chat at start (when signed in)
+    'twitch_channel': '',                # '' = the signed-in account's channel
+    'twitch_client_id': CLIENT_ID,       # your own Twitch app (public client)
 }
-TARGETS = ('soh', 'retroarch', 'azahar')
+TARGETS = ('soh', 'retroarch', 'azahar', 'pj64')
 
 
 def config_dir(platform=None, env=None):
@@ -44,7 +52,7 @@ def split_hostport(text):
 def problem(key, value):
     """Why `value` is not valid for setting `key`, or None when it is."""
     if key == 'game_target':
-        return None if value in TARGETS else 'must be "soh", "retroarch" or "azahar"'
+        return None if value in TARGETS else 'must be "soh", "retroarch", "azahar" or "pj64"'
     if key == 'http_port':
         return None if _port(value, 1) else 'must be a whole number from 1 to 65535'
     if key == 'sail_port':
@@ -55,8 +63,28 @@ def problem(key, value):
             return None
         except (ValueError, AttributeError):
             return 'must be host:port'
-    if key == 'start_with_os':
+    if key in ('start_with_os', 'twitch_connect_on_start'):
         return None if type(value) is bool else 'must be true or false'
+    if key == 'pj64_port':
+        return None if _port(value, 0) else 'must be a whole number from 0 to 65535 (0 = off)'
+    if key == 'bind':
+        try:
+            if type(value) is not str:
+                raise ValueError
+            ipaddress.IPv4Address(value)      # the servers are IPv4 sockets
+            return None
+        except ValueError:
+            return 'must be an IPv4 address such as 127.0.0.1'
+    if key == 'twitch_channel':
+        if type(value) is not str:
+            return 'must be a channel name (empty = your own)'
+        try:
+            clean_channel(value)
+            return None
+        except ValueError as e:
+            return str(e)
+    if key == 'twitch_client_id':
+        return None if type(value) is str and re.fullmatch(r'[A-Za-z0-9]{10,64}', value) else 'must be a Twitch Client ID (letters and digits)'
     return 'unknown setting'
 
 

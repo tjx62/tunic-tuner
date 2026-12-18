@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.path = settings.settings_path()
-        self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port())
+        self.config = dict(settings.DEFAULTS, http_port=free_port(), sail_port=free_port(), pj64_port=free_port())
         settings.save(self.config, self.path)
         self.url = 'http://127.0.0.1:%d/' % self.config['http_port']
 

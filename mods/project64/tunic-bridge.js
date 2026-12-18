@@ -1,7 +1,8 @@
 // Tunic Tuner live bridge, Project64 side. For Project64 4.x and Ocarina of Time NTSC-U 1.2.
 //
 // Copy this file into Project64's Scripts folder, then run it from Debugger > Scripts (README, "Live update in
-// Project64"). It connects to the bridge (python tools/live_bridge.py) and writes the tunic colors it is sent into
+// Project64"). It connects to the bridge (start the Tunic Bridge app; the script uses its "Project64 port" setting, 8815 by default; or
+// python tools/live_bridge.py) and writes the tunic colors it is sent into
 // the game's memory. Nothing is written unless the loaded ROM is Ocarina of Time NTSC-U 1.2.
 //
 // Lines from the bridge (bridge/outputs.py, class Pj64):

@@ -1,10 +1,11 @@
 """The bridge core (the bridge/ package, used unchanged) run in-process, plus the app's own routes."""
-import json, os, socket, sys, threading, time
+import ipaddress, json, os, socket, sys, threading, time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 import bridge
+from bridge.services import build_services
 from app import settings
 from app.logbuffer import LogBuffer
 from app.update import UpdateChecker
@@ -16,8 +17,11 @@ FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
          '/style.css': ('style.css', 'text/css; charset=utf-8'),
          '/logic.js': ('logic.js', 'text/javascript; charset=utf-8'),
          '/page.js': ('page.js', 'text/javascript; charset=utf-8')}
+TWITCH_ROUTES = ('/twitch/', '/chat/')
 PICKER_ROUTES = ('/status', '/state', '/colors', '/restore')
-GAMES = {'retroarch': 'RetroArch', 'soh': 'Ship of Harkinian', 'azahar': 'Azahar'}
+GAMES = {'retroarch': 'RetroArch', 'soh': 'Ship of Harkinian', 'azahar': 'Azahar', 'pj64': 'Project64'}
+# the servers read these once, at start
+RESTART_KEYS = ('http_port', 'sail_port', 'retroarch', 'azahar', 'pj64_port', 'bind', 'twitch_channel', 'twitch_client_id')
 LOCAL_NAMES = ('127.0.0.1', 'localhost')
 
 
@@ -43,15 +47,20 @@ class BrowserLink:
             return {'origin': self.origin, 'seen_ago': round(self.clock() - self.at, 1)}
 
 
-def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None):
+TOKEN_ROUTE = '/streamelements/token'
+
+
+def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None, twitch=None, tip_store=None):
     """The core handler with the settings page, GET/POST /settings, GET /log and GET/POST /update added; every
-    other request goes to the core. `auto` is an app.autostart object (None: not supported here)."""
+    other request goes to the core (with the /twitch/* and /chat/* routes when `twitch` is a TwitchService).
+    `auto` is an app.autostart object (None: not supported here). `tip_store` is the StreamElements TipTokenStore:
+    POST/DELETE /streamelements/token save and delete the token (app's own page only); nothing ever returns it."""
     lock = threading.Lock()
     log = log or LogBuffer()
     link = link or BrowserLink(log)
     updates = updates or UpdateChecker()
 
-    class H(bridge.http_api.make_handler(core.ra, core.sail, core)):
+    class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch)):
         def _reply(self, code, body, kind='application/json'):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
@@ -69,13 +78,16 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
             port = self.server.server_address[1]
             hosts = ['%s:%d' % (n, port) for n in LOCAL_NAMES] + (list(LOCAL_NAMES) if port == 80 else [])
             origin = self.headers.get('Origin')
-            return self.headers.get('Host') in hosts and (origin is None or origin in ['http://' + h for h in hosts])
+            return self._local_host() and (origin is None or origin in ['http://' + h for h in hosts])
+
+        def _local_host(self):
+            port = self.server.server_address[1]
+            return self.headers.get('Host') in ['%s:%d' % (n, port) for n in LOCAL_NAMES] + (list(LOCAL_NAMES) if port == 80 else [])
 
         def _state(self, saved):
             return {'settings': saved, 'defaults': settings.DEFAULTS,
                     'autostart': {'supported': auto is not None, 'label': getattr(auto, 'label', None)},
-                    # the servers read their ports once, at start
-                    'restart_required': any(saved[k] != active[k] for k in ('http_port', 'sail_port', 'retroarch', 'azahar'))}
+                    'restart_required': any(saved[k] != active[k] for k in RESTART_KEYS)}
 
         def _note_picker(self):
             origin = self.headers.get('Origin')
@@ -100,6 +112,8 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
             self._note_picker()
             route = urlparse(self.path).path
             if route not in FILES and route not in ('/settings', '/log', '/update'):
+                if route.startswith(TWITCH_ROUTES) and not self._local_host():     # DNS rebinding
+                    return self._reply(403, {'error': 'not allowed'})
                 return super().do_GET()
             if not self._own_request():
                 return self._reply(403, {'error': 'not allowed'})
@@ -112,10 +126,57 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                 return self._reply(200, updates.snapshot())
             self._reply(200, self._state(settings.load(path)))
 
+        def _save_token(self, raw, n):
+            if tip_store is None:
+                return self._reply(404, {'error': 'not found'})
+            try:
+                if not 0 < n <= 8192:
+                    raise ValueError
+                data = json.loads(raw)
+                token = data['token']
+                if not isinstance(token, str):
+                    raise ValueError
+            except (ValueError, RecursionError, KeyError, TypeError):
+                return self._reply(400, {'error': 'expected {"token": "..."}'})
+            try:
+                tip_store.save(token)       # its error never quotes the token
+            except ValueError as e:
+                return self._reply(400, {'error': str(e)})
+            except OSError:
+                log.add('Could not save the StreamElements token')
+                return self._reply(500, {'error': 'could not save the token'})
+            log.add('StreamElements token saved')
+            if twitch is not None:
+                twitch.tips_token_changed()      # starts or restarts tips if chat runs and tips are on
+            self._reply(200, {'has_token': True})
+
+        def do_PUT(self):
+            if not self._local_host():      # DNS rebinding, as for the other /chat/* routes
+                return self._reply(403, {'error': 'not allowed'})
+            return super().do_PUT()
+
+        def do_DELETE(self):
+            route = urlparse(self.path).path
+            if route != TOKEN_ROUTE or tip_store is None:
+                return self._reply(404, {'error': 'not found'})
+            if not self._own_request():
+                return self._reply(403, {'error': 'not allowed'})
+            try:
+                tip_store.delete()
+            except OSError:
+                log.add('Could not delete the StreamElements token')
+                return self._reply(500, {'error': 'could not delete the token'})
+            if twitch is not None:
+                twitch.tips.disconnect()
+            log.add('StreamElements token deleted')
+            self._reply(200, {'has_token': False})
+
         def do_POST(self):
             self._note_picker()
             route = urlparse(self.path).path
-            if route not in ('/settings', '/update'):
+            if route not in ('/settings', '/update', TOKEN_ROUTE):
+                if route.startswith(TWITCH_ROUTES) and not self._local_host():
+                    return self._reply(403, {'error': 'not allowed'})
                 return super().do_POST()
             # Read the body before any refusal: closing with it unread resets the connection on Windows.
             try:
@@ -130,6 +191,8 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                 return self._reply(200, dict(updates.snapshot(), checked=checked))
             if self.headers.get_content_type() != 'application/json':
                 return self._reply(415, {'error': 'send application/json'})
+            if route == TOKEN_ROUTE:
+                return self._save_token(raw, n)
             try:
                 if not 0 < n <= 4096:
                     raise ValueError
@@ -181,43 +244,52 @@ class HTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def event_state(status):
+    """A tips / EventSub status dict -> 'listening', 'stopped' or the error. Never anything but the service's own words."""
+    if status.get('connected'):
+        return 'listening'
+    if status.get('last_error'):
+        return str(status['last_error'])
+    return 'stopped'
+
+
 class Bridge:
-    """HTTP server + Sail + RetroArch and Azahar clients, as tools/live_bridge.py main() sets them up.
+    """HTTP server + every service tools/live_bridge.py runs (bridge.services.build_services), as the app's settings say.
 
     `auto` is app.autostart.default() in the real app; without it the page cannot change autostart.
+    `config_dir` is where the Twitch sign-in and chat files live (None: the CLI's own folder, see app/README.md);
+    `twitch_factory` builds the TwitchService (a fake in tests).
 
-    `core` and `state` are the shared bridge.Core and bridge.state.State, and `log` the LogBuffer the page
-    shows, for other parts of the app."""
+    `core`, `state` and `twitch` are the shared bridge.Core, bridge.state.State and TwitchService, and `log` the
+    LogBuffer the page shows, for other parts of the app."""
 
-    def __init__(self, config, path=None, auto=None, updates=None):
-        """Raises OSError if the HTTP port is not available. A busy Sail port only turns Sail off."""
-        host, port = settings.split_hostport(config['retroarch'])
-        self.ra = bridge.outputs.RetroArch(host, port)
-        self.azahar = bridge.outputs.Azahar(*settings.split_hostport(config['azahar']))
-        self.sail = None
+    def __init__(self, config, path=None, auto=None, updates=None, config_dir=None, twitch_factory=bridge.TwitchService):
+        """Raises OSError if the HTTP port is not available. A busy Sail or Project64 port only turns it off."""
         self.log = LogBuffer()
-        if config['sail_port']:
-            try:
-                self.sail = bridge.outputs.Sail(HOST, config['sail_port'])
-            except OSError as e:
-                self.log.add('Sail port %d not available (%s): Ship of Harkinian live update is off'
-                             % (config['sail_port'], e))
-                print('Sail port %d not available (%s): Ship of Harkinian live update is off'
-                      % (config['sail_port'], e), file=sys.stderr)
         self.state = bridge.state.State()
-        self.core = bridge.Core(self.ra, self.sail, self.state, self.azahar)
+        bind = config['bind']
+        svc = build_services(config['retroarch'], config['azahar'], bind, config['sail_port'], config['pj64_port'],
+                             bridge.clean_channel(config['twitch_channel']), config['twitch_client_id'], config_dir,
+                             self.state, twitch_factory)
+        self.services = svc
+        self.ra, self.azahar, self.sail, self.pj64, self.core, self.twitch = svc.ra, svc.azahar, svc.sail, svc.pj64, svc.core, svc.twitch
+        for line in svc.warnings:
+            self.log.add(line)
+            print(line, file=sys.stderr)
         self.state.subscribe(self._log_colors)
         self.link = BrowserLink(self.log)
         self.updates = updates or UpdateChecker()
+        self.connect_on_start = config['twitch_connect_on_start']
         try:
             handler = make_app_handler(self.core, path or settings.settings_path(), dict(config), self.log, self.link,
-                                       auto, self.updates)
-            self.http = HTTPServer((HOST, config['http_port']), handler)
+                                       auto, self.updates, self.twitch, getattr(getattr(self.twitch, 'tips', None), 'store', None))
+            self.http = HTTPServer((bind, config['http_port']), handler)
         except OSError:
-            self._close_sail()
+            self._close_outputs()
             raise
         self.http.log = self.log
-        self.url = 'http://%s:%d/' % (HOST, self.http.server_address[1])
+        shown = HOST if ipaddress.IPv4Address(bind).is_unspecified else bind     # 0.0.0.0 is not an address to visit
+        self.url = 'http://%s:%d/' % (shown, self.http.server_address[1])
         self.thread = None
         self.stopping = threading.Event()
 
@@ -225,9 +297,17 @@ class Bridge:
         self.thread = threading.Thread(target=self.http.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True)
         self.thread.start()
         self.log.add('Bridge started on %s -> RetroArch %s:%d' % (self.url, *self.ra.addr))
-        if self.sail:
-            self.log.add('Waiting for Ship of Harkinian (Sail) on %s:%d' % (HOST, self.sail.port))
-            threading.Thread(target=self._watch_sail, daemon=True).start()
+        for line in self.services.waiting_lines():
+            self.log.add(line)
+        if self.connect_on_start:
+            try:
+                channel = self.services.connect_twitch()
+            except (bridge.AuthError, OSError) as e:
+                self.log.add('Twitch: could not start reading chat (%s)' % e)
+            else:
+                self.log.add('Reading Twitch chat of #%s' % channel if channel
+                             else 'Twitch: not signed in yet, so chat is not read')
+        threading.Thread(target=self._watch, daemon=True).start()
 
     def _log_colors(self, snapshot):
         game = GAMES.get(snapshot['target'], snapshot['target'])
@@ -236,14 +316,35 @@ class Bridge:
         colors = ', '.join('%s #%s' % c for c in sorted(snapshot['colors'].items()))
         self.log.add('Colors for %s: %s' % (game, colors), key='colors')
 
-    def _watch_sail(self, every=0.5):
-        """The core has no connect/disconnect hook: look now and then."""
-        was = False
+    def _watch(self, every=0.5):
+        """The core has no connect/disconnect hook: look now and then. Only names, never tokens, reach the log."""
+        was, seen = {}, {}
         while not self.stopping.wait(every):
-            now = self.sail.connected()
-            if now != was:
-                self.log.add('Ship of Harkinian %s' % ('connected' if now else 'disconnected'))
-                was = now
+            chat = self.twitch.chat.status()
+            for name, up in (('Ship of Harkinian', self.sail and self.sail.connected()),
+                             ('Project64', self.pj64 and self.pj64.connected()),
+                             ('Twitch chat', chat['connected'])):
+                if up is None:
+                    continue
+                if up != was.get(name, False):
+                    text = '%s %s' % (name, 'connected' if up else 'disconnected')
+                    self.log.add(text + (' (#%s)' % chat['channel'] if name == 'Twitch chat' and up and chat['channel'] else ''))
+                    was[name] = up
+            self._watch_events(seen)
+
+    def _watch_events(self, seen):
+        """Logs StreamElements tips and Twitch channel points / bits when their state changes (`seen` holds the last)."""
+        for key, name, part in (('tips', 'StreamElements tips', getattr(self.twitch, 'tips', None)),
+                                ('events', 'Twitch channel points / bits', getattr(self.twitch, 'events', None))):
+            if part is None:
+                continue
+            try:
+                state = event_state(part.status())
+            except Exception:       # a service that cannot say is not news
+                continue
+            if state != seen.get(key, 'stopped'):
+                self.log.add('%s: %s' % (name, state))
+            seen[key] = state
 
     def stop(self):
         self.stopping.set()
@@ -252,15 +353,24 @@ class Bridge:
             self.thread.join()
             self.thread = None
         self.http.server_close()
-        self._close_sail()
+        try:
+            self.twitch.disconnect()
+        except OSError:
+            pass
+        self._close_outputs()
 
-    def _close_sail(self):
+    def _close_outputs(self):
+        for out in (self.sail, self.pj64):
+            self._close_socket_server(out)
+
+    @staticmethod
+    def _close_socket_server(out):
         """The core has no close(): shut its sockets from here. shutdown() is what wakes a blocked accept()."""
-        if not self.sail:
+        if not out:
             return
-        with self.sail.lock:
-            conn = self.sail.conn
-        for s in (self.sail.srv, conn):
+        with out.lock:
+            conn = out.conn
+        for s in (out.srv, conn):
             if s:
                 try:
                     s.shutdown(socket.SHUT_RDWR)

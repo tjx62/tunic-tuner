@@ -6,18 +6,18 @@ Viewers change the tunic colors from your Twitch chat. The bridge reads chat (sc
 
 ![The chat rules and the channel points, bits and tips settings](images/twitch-settings.png)
 
-The same steps from a terminal (on Windows PowerShell type `curl.exe`):
+The Tunic Bridge app's settings page does all of this with buttons (sign in, **Connect**, connect on start). The same steps from a terminal (on Windows PowerShell type `curl.exe`):
 
-1. Start the bridge: `python tools/live_bridge.py`
+1. Start the bridge (the Tunic Bridge app, or `python tools/live_bridge.py`)
 2. Sign in: `curl -X POST http://127.0.0.1:8814/twitch/login`. Open the `verification_uri` it returns, check the `user_code`, and approve.
 3. Check `curl http://127.0.0.1:8814/twitch/status` shows `"signed_in": true`, then `curl -X POST http://127.0.0.1:8814/twitch/connect`. `"connected": true` means chat is being read (and [channel point rewards](Channel-points-and-bits.md#channel-point-rewards) and [bits cheers](Channel-points-and-bits.md#bits-cheers), if set up).
-4. Next time, `python tools/live_bridge.py --twitch` connects at start.
+4. Next time it connects at start with **Connect on start** in the app (command line: `python tools/live_bridge.py --twitch`).
 
 Options: `--twitch-channel NAME` (default: your own channel), `--config-dir DIR`, `--twitch-client-id ID` (your own Twitch app, registered as a **public** client; there is no client secret).
 
 **Which game gets the color:** the one last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch with a [supported game](RetroArch.md), else Azahar with Ocarina of Time 3D. With no game connected, commands are ignored (and start no cooldown). While Live is on, the picker follows colors chosen by chat; dragging it replaces them. On RetroArch, `reset` writes the game's original tunic colors; on SoH and Azahar it restores the game's own.
 
-**Where things are stored:** `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in, with your account's name, numeric id and granted scopes (readable only by you where the system supports file modes; keep it private) `streamelements_token.json` holds your [StreamElements token](StreamElements-tips.md), if you saved one (same protection; `python tools/live_bridge.py --streamelements-logout` deletes it), and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
+**Where things are stored** (the [Tunic Bridge app](../app/README.md#twitch-and-streamelements-files) uses the same folder, so a sign-in made in one is there in the other): `%APPDATA%\tunic-picker-bridge` on Windows, else `$XDG_CONFIG_HOME` or `~/.config/tunic-picker-bridge`. `twitch_token.json` holds the sign-in, with your account's name, numeric id and granted scopes (readable only by you where the system supports file modes; keep it private) `streamelements_token.json` holds your [StreamElements token](StreamElements-tips.md), if you saved one (same protection; `python tools/live_bridge.py --streamelements-logout` deletes it), and `chat.json` your chat settings. Tokens are never logged or returned over HTTP. `POST /twitch/logout` deletes the token file; to also revoke access, disconnect the app under Twitch's Settings > Connections. Twitch expires an unused sign-in after 30 days; then sign in again.
 
 | HTTP route | What it does |
 | --- | --- |

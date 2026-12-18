@@ -8,4 +8,4 @@ The picker is a static web page. It needs a local web server because it loads ES
 
 The Docker container and `Start.bat` both use port 8812, so run one of them at a time.
 
-Next: [Using the picker](Using-the-picker.md), or [Live update](Live-update.md) to send colors to a running game.
+Next: [Using the picker](Using-the-picker.md), or [Live update](Live-update.md) to send colors to a running game with the [Tunic Bridge app](../app/README.md).
