@@ -91,7 +91,8 @@ Details and what to expect: docs/Testing-hosted.md
 def make_server(directory, port, cert, key, host='127.0.0.1'):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=directory)
     srv = http.server.ThreadingHTTPServer((host, port), handler)
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(cert, key)
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
     return srv
