@@ -7,11 +7,12 @@ Pick a tunic color, see its true in-game shade and try it on Young & Adult Link 
 **Full documentation: the [Wiki](https://github.com/tjx62/tunic-tuner/wiki)**, also in [`docs/`](docs/Home.md).
 
 ## Run
-- **Windows:** double-click `Start.bat`, which opens <http://localhost:8812/index.html>.
+- **Hosted (easiest):** open <https://tjx62.github.io/tunic-tuner/>. Nothing to install; for Live update you still run the [Tunic Bridge app](app/README.md) and allow the browser's "access other apps on this device" prompt. Safari can't do Live from the hosted page ([browsers](docs/Getting-started.md#browsers-and-the-hosted-picker)).
+- **Windows, local:** double-click `Start.bat`, which opens <http://localhost:8812/index.html>.
+- **Docker, local:** `docker compose up -d`, then open <http://localhost:8812/index.html>.
 - **Python:** `python -m http.server 8813`, then open <http://localhost:8813/index.html>.
-- **Docker:** `docker compose up -d`, then open <http://localhost:8812/index.html>.
 
-A local server is required: the page loads ES modules. More options: [Getting started](docs/Getting-started.md).
+The local options need a local server: the page loads ES modules. More options: [Getting started](docs/Getting-started.md).
 
 ## Features
 ![Picking presets and dragging the color wheel while both Links' tunics recolor](docs/images/recolor.gif)

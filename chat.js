@@ -25,7 +25,7 @@
         if (r.ok) return j;
         var e = new Error(j.error || 'the bridge answered ' + r.status); e.status = r.status; throw e;
       });
-    }, function () { var e = new Error('bridge not found'); e.status = 0; throw e; });
+    }, function () { var e = new Error(window.tunicBridgeDown ? window.tunicBridgeDown() : 'bridge not found'); e.status = 0; throw e; });
   }
 
   function showError(text) { $('chatErr').textContent = text || ''; $('chatErr').hidden = !text; }

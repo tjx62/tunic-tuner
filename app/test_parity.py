@@ -18,6 +18,7 @@ ALLOWED = {
     'help': 'argparse',
     # the app always uses the CLI's default folder, so a sign-in made with the CLI is already there (app/README.md)
     'config_dir': 'the app shares the CLI default folder',
+    'allow_origin': 'the app takes the same --allow-origin flag and TUNIC_BRIDGE_ORIGINS; not a saved setting, so a page cannot widen it',
 }
 # Where an unset CLI option means "empty" in the settings
 EMPTY = {'twitch_channel': ''}

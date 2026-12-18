@@ -25,5 +25,6 @@ These pages live in the repo's [`docs/`](https://github.com/tjx62/tunic-tuner/tr
 
 ## Work on the code
 - [Local development](Local-development.md): prerequisites, running from source, tests, the 3D models, security checks
+- [Testing the hosted picker](Testing-hosted.md): build the Pages site, test it over https locally
 - [Project layout](Project-layout.md): what each file and folder is
 - Branching rules for changes: [AGENTS.md](../AGENTS.md). Security reports and the threat model: [SECURITY.md](../SECURITY.md)

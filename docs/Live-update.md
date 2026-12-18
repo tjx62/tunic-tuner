@@ -25,7 +25,8 @@ The Switch 2 remake models are preview only: no live update.
 
 - **With Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host where the game runs, not in Docker. The default bridge address `http://127.0.0.1:8814` works.
 - **Game on another machine or in WSL:** set **Bind address** to `0.0.0.0` in the app (command line: `--bind 0.0.0.0`). This opens the bridge to your network. It has no password, so only do this on a network you trust (see [SECURITY.md](../SECURITY.md)).
-- The bridge only accepts requests from pages on `localhost` / `127.0.0.1`.
+- The bridge only accepts requests from pages on `localhost` / `127.0.0.1` and from the hosted picker, `https://tjx62.github.io`. To test with another https page, start it with `--allow-origin https://host:port` (or set `TUNIC_BRIDGE_ORIGINS`); exact origins only, no wildcards.
+- **From the hosted picker:** Chrome, Edge and Firefox ask once whether the site may "access other apps and services on this device" (address-bar prompt, or Site settings > Apps on device); allow it. **Safari blocks this from a hosted page**; use the local picker (`Start.bat` or Docker) instead.
 
 ## Which game gets the color
 The picker sends to the game picked in its *Game* list. Colors from [Twitch](Twitch-chat.md) go to the game last used, if it still answers; otherwise Ship of Harkinian if connected, else RetroArch with a supported game, else Azahar with Ocarina of Time 3D, else Project64 if its script is connected.
