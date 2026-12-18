@@ -39,11 +39,13 @@ class ServicesTests(unittest.TestCase):
         self.assertEqual((s.ra.addr, s.azahar.addr[1]), (('127.0.0.1', 55355), 45987))
 
     def test_ports_listen_and_are_announced(self):
-        free = socket.socket()
-        free.bind(('127.0.0.1', 0))
-        sail = free.getsockname()[1]
-        free.close()
-        s = self.build(sail_port=sail, pj64_port=sail + 1 if sail < 65535 else sail - 1)
+        a, b = socket.socket(), socket.socket()     # both held at once, so the two ports differ
+        a.bind(('127.0.0.1', 0))
+        b.bind(('127.0.0.1', 0))
+        sail, pj64 = a.getsockname()[1], b.getsockname()[1]
+        a.close()
+        b.close()
+        s = self.build(sail_port=sail, pj64_port=pj64)
         self.assertIsInstance(s.sail, Sail)
         self.assertIsInstance(s.pj64, Pj64)
         self.assertEqual(s.waiting_lines(), ['Waiting for Ship of Harkinian (Sail) on 127.0.0.1:%d' % s.sail.port,

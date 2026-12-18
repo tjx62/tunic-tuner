@@ -170,6 +170,45 @@
     return { text: 'Token saved.', has: true };
   }
 
+  /* StreamElements tips, from GET /twitch/status -> {text, next, bad}. `text` is the status line (the picker's
+     wording, chat_logic.js tipsView); `next` is what to do now, '' when nothing is left. */
+  function tipsView(s) {
+    var t = s && s.tips;
+    if (!t) return { text: '', next: '', bad: false };
+    var chatStep = 'press Connect in the Twitch chat section above';
+    var tickStep = 'tick "StreamElements tips change colors", press Save chat rules';
+    var next = '';
+    if (!s.signed_in) next = 'Sign in with Twitch above first: tips are read while the bridge is connected to your chat.';
+    else if (!s.tips_enabled) next = s.running ? 'Tick "StreamElements tips change colors" and press Save chat rules: chat is connected, so tips start at once.'
+      : 'Next: ' + tickStep + ', then ' + chatStep + '.';
+    else if (!s.running) next = 'Next: ' + chatStep + '. Tips are read while the bridge is connected to your chat.';
+    if (!t.has_token) return { text: 'No token saved', next: next, bad: false };
+    if (!s.tips_enabled) return { text: 'Tips off', next: next, bad: false };
+    if (t.connected) return { text: 'Listening for StreamElements tips', next: '', bad: false };
+    if (t.last_error) return { text: 'Not connected: ' + t.last_error, next: next, bad: true };
+    if (t.running) return { text: 'Connecting to StreamElements…', next: '', bad: false };
+    return { text: 'Not listening yet', next: next, bad: false };
+  }
+
+  /* The message after saving the token: what is left to do, or that tips are on. */
+  function tokenSavedMessage(s) {
+    var v = tipsView(s);
+    if (!s || !s.tips) return 'Saved.';
+    if (v.next) return 'Saved. ' + v.next;
+    return 'Saved. ' + (s.tips.connected ? 'Listening for StreamElements tips.' : 'Connecting to StreamElements…');
+  }
+
+  /* Channel points and bits ride on the chat connection too -> a line for under their switches, or ''. */
+  function eventsView(s) {
+    if (!s || !s.signed_in || !(s.redemptions_enabled || s.bits_enabled)) return '';
+    var e = s.eventsub;
+    if (!s.running) return 'Channel points and bits are read while chat is connected: press Connect in the Twitch chat section above.';
+    if (e && e.notice) return String(e.notice);
+    if (e && e.last_error) return 'Not connected to channel points / bits: ' + e.last_error;
+    if (e && e.connected) return 'Listening for channel points / bits';
+    return 'Connecting to channel points / bits…';
+  }
+
   /* The token field: one word of 10 to 4096 printable characters (bridge/stream_tips.py TipTokenStore.save). */
   function tokenProblem(text) {
     return /^[!-~]{10,4096}$/.test(String(text).trim()) ? null : "That doesn't look like a StreamElements token (one word, no spaces).";
@@ -246,6 +285,6 @@
   root.BridgeUI = { validateForm: validateForm, gameStatus: gameStatus, linkStatus: linkStatus,
                     logText: logText, atBottom: atBottom, makeApi: makeApi,
                     updateNotice: updateNotice, checkMessage: checkMessage, bindWarning: bindWarning,
-                    twitchView: twitchView, tokenView: tokenView, tokenProblem: tokenProblem, chatForm: chatForm,
+                    twitchView: twitchView, tokenView: tokenView, tipsView: tipsView, tokenSavedMessage: tokenSavedMessage, eventsView: eventsView, tokenProblem: tokenProblem, chatForm: chatForm,
                     chatConfig: chatConfig, safeUrl: safeUrl };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

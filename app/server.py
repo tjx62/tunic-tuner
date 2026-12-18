@@ -244,6 +244,15 @@ class HTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def event_state(status):
+    """A tips / EventSub status dict -> 'listening', 'stopped' or the error. Never anything but the service's own words."""
+    if status.get('connected'):
+        return 'listening'
+    if status.get('last_error'):
+        return str(status['last_error'])
+    return 'stopped'
+
+
 class Bridge:
     """HTTP server + every service tools/live_bridge.py runs (bridge.services.build_services), as the app's settings say.
 
@@ -309,7 +318,7 @@ class Bridge:
 
     def _watch(self, every=0.5):
         """The core has no connect/disconnect hook: look now and then. Only names, never tokens, reach the log."""
-        was = {}
+        was, seen = {}, {}
         while not self.stopping.wait(every):
             chat = self.twitch.chat.status()
             for name, up in (('Ship of Harkinian', self.sail and self.sail.connected()),
@@ -321,6 +330,21 @@ class Bridge:
                     text = '%s %s' % (name, 'connected' if up else 'disconnected')
                     self.log.add(text + (' (#%s)' % chat['channel'] if name == 'Twitch chat' and up and chat['channel'] else ''))
                     was[name] = up
+            self._watch_events(seen)
+
+    def _watch_events(self, seen):
+        """Logs StreamElements tips and Twitch channel points / bits when their state changes (`seen` holds the last)."""
+        for key, name, part in (('tips', 'StreamElements tips', getattr(self.twitch, 'tips', None)),
+                                ('events', 'Twitch channel points / bits', getattr(self.twitch, 'events', None))):
+            if part is None:
+                continue
+            try:
+                state = event_state(part.status())
+            except Exception:       # a service that cannot say is not news
+                continue
+            if state != seen.get(key, 'stopped'):
+                self.log.add('%s: %s' % (name, state))
+            seen[key] = state
 
     def stop(self):
         self.stopping.set()

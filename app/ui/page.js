@@ -93,7 +93,14 @@
       $(p[1]).disabled = twBusy;
     });
     var t = U.tokenView(twStatus);
-    if ($('seMessage').dataset.keep !== '1') $('seMessage').textContent = t.text;
+    var tv = U.tipsView(twStatus);
+    var line = tv.text + (tv.next ? '. ' + tv.next : '');
+    if ($('seStatus').textContent !== line) $('seStatus').textContent = line;
+    $('seStatus').classList.toggle('bad', tv.bad);
+    var ev = U.eventsView(twStatus);
+    if ($('eventsStatus').textContent !== ev) $('eventsStatus').textContent = ev;
+    $('eventsStatus').hidden = !ev;
+    if ($('seMessage').dataset.keep !== '1') $('seMessage').textContent = t.has ? 'Token saved.' : '';
     $('seDelete').disabled = !t.has;
   }
 
@@ -185,7 +192,7 @@
     $('seToken').value = '';
     seMessage('Saving…');
     api.saveToken(token.trim()).then(function () {
-      seMessage('Saved. Turn on "StreamElements tips change colors" and press Connect to use it.');
+      return refreshTwitch().then(function () { seMessage(U.tokenSavedMessage(twStatus)); });
     }, function (e) { seMessage('Not saved: ' + e.message, true); }).then(refreshTwitch);
   });
   $('seDelete').addEventListener('click', function () {

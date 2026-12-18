@@ -142,6 +142,7 @@
       <label for="c_tips_min">Tip needed <span>(in the tip's own currency)</span></label>
       <input id="c_tips_min" inputmode="decimal" aria-describedby="c_tips_minError">
       <p class="error" id="c_tips_minError"></p>
+      <p class="hint" id="eventsStatus" role="status" hidden></p>
       <label class="toggle"><input type="checkbox" id="c_hype_train_enabled"> <b>Listen for hype trains</b></label>
       <label class="toggle"><input type="checkbox" id="c_hype_train_rainbow"> <b>A hype train cycles the tunics through a rainbow</b></label>
       <div class="saverow">
@@ -152,6 +153,7 @@
     </form>
 
     <h3>StreamElements token</h3>
+    <p class="hint" id="seStatus" role="status">Checking…</p>
     <form id="seForm" novalidate autocomplete="off">
       <label for="seToken">Overlay token or JWT <span>(for tips; it is stored on this computer and never shown again)</span></label>
       <input id="seToken" type="password" autocomplete="off" spellcheck="false" aria-describedby="seError">
