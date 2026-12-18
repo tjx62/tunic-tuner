@@ -1,5 +1,5 @@
 """The StreamElements token routes: app's own page only, and the token never leaves the file (fakes, no network)."""
-import io, json, logging, os, unittest
+import io, json, logging, os, time, unittest
 from pathlib import Path
 
 from app import server
@@ -15,7 +15,11 @@ class FakeTips:
     def __init__(self, store):
         self.store, self.calls = store, []
 
+    state = None
+
     def status(self):
+        if self.state is not None:
+            return dict(self.state)
         return {'has_token': self.store.load() is not None, 'running': 'connect' in self.calls and 'disconnect' not in self.calls[-1:]}
 
     def connect(self):
@@ -25,9 +29,18 @@ class FakeTips:
         self.calls.append('disconnect')
 
 
+class FakeEvents:
+    def __init__(self):
+        self.state = {'running': False, 'connected': False, 'last_error': None}
+
+    def status(self):
+        return dict(self.state)
+
+
 class TipTwitch(FakeTwitch):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
+        self.events = FakeEvents()
         self.tips = FakeTips(TipTokenStore(os.path.join(self.config_dir, 'streamelements_token.json')))
 
 
@@ -64,6 +77,24 @@ class TokenTests(Base):
         self.tips.calls.append('connect')
         request(self.url + 'streamelements/token', {'token': TOKEN})
         self.assertEqual(self.tips.calls, ['connect', 'connect'])
+
+    def test_log_says_when_tips_and_events_change(self):
+        tips, events = self.tips, FakeTwitch.made[0].events
+        tips.state = {'has_token': True, 'running': True, 'connected': True, 'last_error': None}
+        self.wait_for_log('StreamElements tips: listening')
+        tips.state = {'has_token': True, 'running': True, 'connected': False, 'last_error': 'login refused'}
+        self.wait_for_log('StreamElements tips: login refused')
+        tips.state = {'has_token': True, 'running': False, 'connected': False, 'last_error': None}
+        self.wait_for_log('StreamElements tips: stopped')
+        events.state = {'running': True, 'connected': True, 'last_error': None}
+        self.wait_for_log('Twitch channel points / bits: listening')
+        events.state = {'running': False, 'connected': False, 'last_error': None}
+        self.wait_for_log('Twitch channel points / bits: stopped')
+        self.assertNotIn('SECRETVALUE', json.dumps(self.bridge.log.lines()))
+
+    def test_nothing_logged_while_tips_never_ran(self):
+        time.sleep(1.2)
+        self.assertFalse([t for t in self.log_texts() if t.startswith('StreamElements tips')])
 
     def test_bad_input_saves_nothing(self):
         for bad in ({'token': 'short'}, {'token': 'has some spaces in it'}, {'token': 5}, {'nope': 1}, b'[1]',

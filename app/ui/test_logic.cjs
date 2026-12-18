@@ -168,3 +168,24 @@ assert.deepStrictEqual(Object.keys(out.errors).sort(), ['bits_min', 'max_per_min
   await assert.rejects(api.log(), (e) => e.message === 'HTTP 403');
   console.log('ok: settings page logic');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// StreamElements status and guidance
+const tv = (o) => U.tipsView(Object.assign({ signed_in: true, running: false, tips_enabled: true,
+  tips: { has_token: true, running: false, connected: false, last_error: null } }, o));
+assert.strictEqual(tv({ tips: { has_token: false } }).text, 'No token saved');
+assert.match(tv({ signed_in: false }).next, /^Sign in with Twitch above first: tips are read while the bridge is connected to your chat\.$/);
+assert.match(tv({ tips_enabled: false }).text, /^Tips off \(tick "StreamElements tips change colors"/);
+assert.match(tv({ tips_enabled: false }).next, /tick "StreamElements tips change colors", press Save chat rules, then press Connect in the Twitch chat section above/);
+assert.match(tv({}).next, /press Connect in the Twitch chat section above/);
+assert.strictEqual(tv({ running: true, tips: { has_token: true, running: true, connected: true } }).text, 'Listening for StreamElements tips');
+assert.strictEqual(tv({ running: true, tips: { has_token: true, running: true, connected: true } }).next, '');
+assert.deepStrictEqual([tv({ running: true, tips: { has_token: true, connected: false, last_error: 'login refused' } }).text,
+  tv({ running: true, tips: { has_token: true, connected: false, last_error: 'x' } }).bad], ['Not connected: login refused', true]);
+assert.strictEqual(U.tipsView(null).text, '');
+assert.match(U.tokenSavedMessage({ signed_in: false, tips: { has_token: true } }), /^Saved\. Sign in with Twitch above first/);
+assert.match(U.tokenSavedMessage({ signed_in: true, tips_enabled: true, running: false, tips: { has_token: true } }), /^Saved\. Next: press Connect/);
+assert.strictEqual(U.tokenSavedMessage({ signed_in: true, tips_enabled: true, running: true, tips: { has_token: true, running: true, connected: true } }), 'Saved. Listening for StreamElements tips.');
+assert.strictEqual(U.eventsView({ signed_in: true, bits_enabled: true, running: false }).slice(0, 29), 'Channel points and bits are r');
+assert.strictEqual(U.eventsView({ signed_in: true, bits_enabled: false, redemptions_enabled: false }), '');
+assert.strictEqual(U.eventsView({ signed_in: true, bits_enabled: true, running: true, eventsub: { connected: true } }), 'Listening for channel points / bits');
+assert.match(U.eventsView({ signed_in: true, bits_enabled: true, running: true, eventsub: { last_error: 'boom' } }), /boom/);
