@@ -43,6 +43,7 @@ node tools/test_cosmetics.cjs
 node app/ui/test_logic.cjs
 node tools/test_picker_link.cjs
 node tools/test_chat.cjs
+node tools/test_pj64_script.cjs
 ```
 Both workflows ([`tests.yml`](../.github/workflows/tests.yml), [`bridge-app.yml`](../.github/workflows/bridge-app.yml)) run these. New Python tests go in a `test_*.py` file under `tests/`, `tools/` or `bridge/`, and every folder on the way needs an `__init__.py` (unittest skips it silently otherwise); import from the repo root and use only the standard library. A new Node test needs a `node <file>` line in the `node` job of `tests.yml`; the header comment of that file says the same.
 

@@ -1,6 +1,6 @@
 # Tunic Tuner — Ocarina of Time Tunic Colors
 
-Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch, Ship of Harkinian or Azahar, or let your Twitch chat choose — donate-hex approved.
+Pick a tunic color, see its true in-game shade and try it on Young & Adult Link with N64, 3DS or Remake models. Then send it live to RetroArch, Ship of Harkinian, Azahar or Project64, or let your Twitch chat choose — donate-hex approved.
 
 ![Tunic Tuner with a purple tunic on Young and Adult Link next to the color wheel](docs/images/hero.png)
 
@@ -30,6 +30,7 @@ A local server is required: the page loads ES modules. More options: [Getting st
   | OoT N64 (NTSC, PAL, GameCube builds) | RetroArch + Mupen64Plus-Next | [RetroArch](docs/RetroArch.md) |
   | OoT PC port | Ship of Harkinian 9.x | [Ship of Harkinian](docs/Ship-of-Harkinian.md) |
   | OoT 3D (Europe, USA Rev 1) | Azahar | [Azahar](docs/Azahar.md) |
+  | OoT N64 (NTSC-U 1.2) | Project64 4.x (Windows) | [Project64](docs/Project64.md) |
 
 - **Stream control:** [Twitch chat](docs/Twitch-chat.md) `!tunic` commands, [channel points and bits](docs/Channel-points-and-bits.md), a [rainbow during hype trains](docs/Hype-train.md) and [StreamElements tips](docs/StreamElements-tips.md)
 

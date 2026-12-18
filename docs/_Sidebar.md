@@ -9,6 +9,7 @@
 - [RetroArch (N64)](RetroArch.md)
 - [Ship of Harkinian](Ship-of-Harkinian.md)
 - [Azahar (3DS)](Azahar.md)
+- [Project64](Project64.md)
 
 **Stream**
 - [Twitch chat](Twitch-chat.md)

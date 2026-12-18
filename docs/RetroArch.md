@@ -10,9 +10,11 @@ Drag the picker and watch the tunic change in the running game: RetroArch + Mupe
 - **Docker:** the page in the container talks to the bridge from your browser, so run the bridge on the host (where RetroArch runs), not in Docker. Use the app at `http://localhost:8812/index.html`; the default bridge address `http://127.0.0.1:8814` works. If RetroArch is on another machine, set **RetroArch** to `HOST:55355` in the app (command line: `--retroarch HOST:55355`) (the bridge address field is under "How to set it up").
 - The bridge only accepts requests from pages on `localhost` / `127.0.0.1`. It writes the exact hex (no 5-bit snapping) to the three tunic colors (Kokiri, Goron +3, Zora +6), using the core's word-swapped memory (`address ^ 3`). Disable any RetroArch cheat that sets the tunic color, or it will overwrite the live values every frame.
 - **Game versions:** before writing, the bridge reads the game's build date from memory and picks that build's address. Any other game gets nothing written (see below).
-- Test: `python -m unittest discover` from the repo folder runs all the bridge tests (fake RetroArch, Sail and Azahar, no emulator or game).
+- Test: `python -m unittest discover` from the repo folder runs all the bridge tests (fake RetroArch, Sail, Azahar and Project64, no emulator or game).
 
 ## Supported N64 builds
+
+This table is for **RetroArch**. [Project64](Project64.md) works with NTSC-U 1.2 only.
 
 | Build | Tunic color address | Tested |
 | --- | --- | --- |
