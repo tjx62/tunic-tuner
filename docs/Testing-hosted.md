@@ -6,6 +6,30 @@ The picker can be published as a static site on GitHub Pages (`https://tjx62.git
 - `python tools/build_pages.py` builds the site into `_site/` (only `index.html`, the JS files and `vendor/`; the models are embedded in `app3d.js`). It prints file sizes and fails on a remote (CDN) URL, a missing file, or a file over 20 MiB / site over 40 MiB.
 - The `pages` workflow ([`.github/workflows/pages.yml`](../.github/workflows/pages.yml)) runs that build on pull requests. It deploys only when the maintainer starts it by hand: **Actions → pages → Run workflow**. (One-time: Settings → Pages → Source: GitHub Actions.)
 
+## Automated browser test
+`tests/e2e/hosted_picker.py` runs most of the checklist below in headless Chromium, on every push and pull request ([`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml)). No game is needed: a real bridge process talks to a fake RetroArch and a fake Ship of Harkinian.
+
+```bash
+pip install -r tests/e2e/requirements.txt          # pinned Playwright; a venv is best
+python -m playwright install chromium --no-shell
+python tests/e2e/hosted_picker.py -v               # needs the openssl command
+```
+
+It builds the site, serves it at `https://tunic.test:<free port>` as a **public** page and checks that:
+- the picker loads (both 3D views), with no console errors and no request to another computer;
+- ticking **Live** connects, and a color typed in the page reaches the bridge and both fake games;
+- without the local network permission the Live panel says to allow this site to reach apps on this device, and the bridge gets nothing;
+- a page on an origin the bridge was not told about gets `403` and cannot read it, even with the permission.
+
+The permission is answered **before** the first request with Playwright's `context.grant_permissions(['local-network-access'])`, so Chromium's permission check stays on (it is not switched off with `--disable-features`). Without the grant, headless Chromium refuses the request, which stands in for a player pressing **Block**.
+
+### Still by hand
+The test cannot see a permission prompt, so before a release check:
+1. **Chrome / Edge:** the real prompt appears, and after clicking **Allow** once Live connects ([checklist](#test-checklist-maintainer)).
+2. **Firefox:** the same prompt and result.
+3. **Safari:** the Live panel says to use the local picker (the test runs Chromium only).
+4. **A real game:** colors change on screen.
+
 ## Local https test page
 ```bash
 python3 tools/serve_https.py            # Windows: python tools\serve_https.py
@@ -45,6 +69,8 @@ Open the test page, accept the certificate warning once. Firefox asks to "access
 Not testable: Safari blocks `http://127.0.0.1` from an https page as mixed content (WebKit bug 171934) before any request leaves. Hosted + Live does not work there. Safari users should run the picker locally ([Getting started](Getting-started.md), `Start.bat` or Docker).
 
 ## Test checklist (maintainer)
+The [automated test](#automated-browser-test) covers the Chromium side of this except the prompt itself.
+
 Players' view of this is in [Getting started](Getting-started.md#browsers-and-the-hosted-picker); this is how to verify it.
 
 ### 1. Local simulated-public test (each browser)

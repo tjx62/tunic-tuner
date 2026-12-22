@@ -1,0 +1,31 @@
+# The hosted picker in a real (headless) Chromium: https page treated as public -> bridge on 127.0.0.1.
+# What it covers and what stays manual: docs/Testing-hosted.md.
+name: e2e
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  hosted-picker:
+    name: hosted picker (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/requirements.txt') }}
+      - run: python -m pip install -r tests/e2e/requirements.txt
+      # --with-deps: the system libraries are not in the cache; the browser is (not downloaded twice)
+      - run: python -m playwright install --with-deps --no-shell chromium
+      - run: python tests/e2e/hosted_picker.py -v
