@@ -106,3 +106,12 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 - With the permission check off (`--disable-features=LocalNetworkAccessChecks`) on the same page: `/status` and `POST /colors` returned 200, and the picker's Live panel read "Waiting for SoH" (the bridge answered; no game was running). So the origin allow-list and CORS are right and the permission is the only gate.
 - Preflight from `https://tunic.test:8443` returned `Access-Control-Allow-Origin` for that origin and `Access-Control-Allow-Private-Network: true`; another origin got `403`.
 - Not done here: seeing the prompt, clicking Allow, a game receiving colors, Firefox, Safari. Do these in the checklist above. Granting via DevTools (`Browser.setPermission`) did not release the pending request, so answer the prompt by hand.
+
+## Page hardening (CSP)
+
+GitHub Pages cannot send headers, so `tools/build_pages.py` writes a `<meta http-equiv="Content-Security-Policy">` and `<meta name="referrer" content="no-referrer">` into every HTML page of `_site/`, and its check fails if a page lacks them.
+
+- **Policy:** `default-src 'self'`; scripts and styles only from the site's own files. There is **no `'unsafe-inline'`**: the inline scripts and the inline stylesheet of `index.html` were moved to `picker.js`, `export_ui.js`, `live_ui.js`, `apply_ui.js` and `picker.css`. `connect-src` is `'self'`, `blob:` (the 3D loader reads its textures from blob URLs) and the bridge at `http://127.0.0.1:8814` / `http://localhost:8814`. There is no `frame-ancestors` (a meta tag ignores it).
+- **Consequence:** the hosted page can only reach a bridge on the default port 8814. A bridge on another port needs the local picker (served by `Start.bat`, Docker or `python3 -m http.server`, which have no meta policy). `python3 tools/build_pages.py --bridge-port N` adds a port to a test build.
+- **Outside text is only text:** chat, bridge replies, Twitch names and URL parameters are shown with `textContent` / DOM calls. `node tools/test_no_html_sinks.cjs` fails if `innerHTML`, `insertAdjacentHTML`, `outerHTML` or `document.write` appear in the picker JS, and `node tools/test_chat_dom.cjs` pushes a `<img onerror>` / `<script>` username and message through the chat panel and checks they show literally and create no element.
+- **Browser check:** `tests/e2e/hosted_picker.py` checks the served page has the meta tags and that no CSP violation shows in the console while the picker loads and Live talks to the bridge.

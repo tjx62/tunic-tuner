@@ -41,4 +41,6 @@ jobs:
       - run: node app/ui/test_logic.cjs
       - run: node tools/test_picker_link.cjs
       - run: node tools/test_chat.cjs
+      - run: node tools/test_chat_dom.cjs
+      - run: node tools/test_no_html_sinks.cjs
       - run: node tools/test_pj64_script.cjs

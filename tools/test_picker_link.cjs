@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('Live update:'));
+const script = fs.readFileSync(path.join(__dirname, '..', 'live_ui.js'), 'utf8');   // moved out of index.html (CSP: no inline script)
 assert.ok(script, 'live update script');
 
 const tag = html.match(/<p[^>]*id="liveGet"[^>]*>.*?<\/p>/)[0];
