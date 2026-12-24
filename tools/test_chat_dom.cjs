@@ -4,7 +4,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-const created = [];
+let created = [];
 class El {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase(); this.children = []; this._text = ''; this.style = {}; this.dataset = {};
@@ -28,7 +28,7 @@ class El {
   set outerHTML(v) { throw new Error('outerHTML is never allowed'); }
   insertAdjacentHTML() { throw new Error('insertAdjacentHTML is never allowed'); }
 }
-const byId = {};
+let byId = {};
 const document = {
   getElementById: (id) => byId[id] || (byId[id] = Object.assign(new El('div'), { id })),
   createElement: (t) => new El(t),
@@ -39,7 +39,9 @@ const document = {
 const XSS_USER = '<img src=x onerror=alert(1)>';
 const XSS_TEXT = '<script>alert(document.cookie)</script><img src=x onerror=alert(2)>!tunic red';
 const reply = (body) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+let requested = [];
 const fetch = (url) => {
+  requested.push(String(url));
   if (/\/twitch\/status/.test(url)) return reply({ signed_in: true, login: XSS_USER, channel: XSS_USER, connected: true, running: true, last_error: XSS_TEXT, pending: null });
   if (/\/chat\/recent/.test(url)) return reply({ recent: [
     { time: 1, user: XSS_USER, display_name: XSS_USER, text: XSS_TEXT, result: 'set', colors: { kokiri: 'ff0000' }, reply: 'sent' },
@@ -48,18 +50,24 @@ const fetch = (url) => {
     user_cooldown: 30, global_cooldown: 5, max_per_minute: 20, reward_names: [], redemption_rewards: [] });
 };
 
-const sandbox = { document, fetch, window: { location: { protocol: 'https:', hostname: 'x.example' }, addEventListener() {} },
-  setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, Date, JSON, Promise, Array, String, Object, Math, console, Error, Number, RegExp, Proxy };
-sandbox.globalThis = sandbox;
-vm.createContext(sandbox);
-vm.runInContext(read('chat_logic.js'), sandbox);
-sandbox.window.TunicChat = sandbox.TunicChat;
-vm.runInContext(read('chat.js'), sandbox);
+function load(hostname) {
+  created = []; byId = {}; requested = [];
+  const sandbox = { document, fetch, window: { location: { protocol: 'https:', hostname }, addEventListener() {} }, location: { protocol: 'https:', hostname },
+    setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, Date, JSON, Promise, Array, String, Object, Math, console, Error, Number, RegExp, Proxy };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(read('chat_logic.js'), sandbox);
+  sandbox.window.TunicChat = sandbox.TunicChat;
+  vm.runInContext(read('chat.js'), sandbox);
 
-byId.liveUrl.value = 'http://127.0.0.1:8814';
-byId.liveOn.checked = true;
-byId.liveOn.listeners.change.forEach((f) => f());
+  byId.liveUrl.value = 'http://127.0.0.1:8814';
+  byId.liveOn.checked = true;
+  byId.liveOn.listeners.change.forEach((f) => f());
 
+}
+
+// case 1: the local picker (loopback host): full panel, text stays text
+load('localhost');
 setTimeout(() => {
   const ul = byId.chatLog;
   assert.strictEqual(ul.children.length, 2, 'the two chat entries are listed');
@@ -74,6 +82,23 @@ setTimeout(() => {
   // the status panel and the hype/config text also stay text
   assert.ok(byId.chatWho.textContent.includes(XSS_USER));
   assert.ok(byId.chatErr.textContent === '' || !byId.chatErr.textContent.includes('<') || byId.chatErr.children.length === 0);
-  console.log('chat dom tests passed');
-  process.exit(0);
+  assert.ok(requested.some((u) => /\/chat\/recent/.test(u)), 'local picker polls the chat routes');
+  hosted();
 }, 300);
+
+// case 2: the hosted page (not loopback): no /twitch/ or /chat/ request, a hint line, hostile text still inert
+function hosted() {
+  load('tunic-tuner.github.io');
+  byId.liveUrl.value = 'http://127.0.0.1:8814';
+  byId.liveOn.checked = true;
+  byId.liveOn.listeners.change.forEach((f) => f());
+  setTimeout(() => {
+    assert.deepStrictEqual(requested.filter((u) => /\/(twitch|chat)\//.test(u)), [], 'hosted page makes no Twitch/chat request');
+    assert.ok(/works from the local picker/.test(byId.chatState.textContent), 'hosted page shows the local-picker line');
+    assert.strictEqual(byId.chatLog.children.length, 0, 'no chat entries are listed on the hosted page');
+    const bad = created.filter((e) => /^(IMG|SCRIPT|IFRAME|OBJECT|EMBED|LINK|STYLE)$/.test(e.tagName));
+    assert.deepStrictEqual(bad.map((e) => e.tagName), [], 'no markup element on the hosted page');
+    console.log('chat dom tests passed');
+    process.exit(0);
+  }, 300);
+}
