@@ -223,6 +223,18 @@ class HostedPicker(unittest.TestCase):
         self.assertEqual(self.get('/status', origin=self.origin)[0], 200)
         self.assertEqual(self.soh.got, [])
 
+    def test_twitch_panel_is_for_the_local_picker(self):
+        page, errors, urls = self.open_picker(self.origin, grant=True)
+        page.locator('#liveOn').check()
+        expect(page.locator('#chatState')).to_have_text(
+            'The Twitch panel works from the local picker (Start.bat or Docker): open http://localhost:8812.')
+        page.wait_for_timeout(2500)         # longer than one poll: nothing may ask the Twitch routes
+        self.assertEqual([u for u in urls if '/twitch/' in u or '/chat/' in u], [])
+        self.assertEqual(self.get('/chat/config', origin=self.origin)[0], 403)   # the bridge would refuse it too
+        self.assertEqual(self.get('/twitch/status', origin=self.origin)[0], 403)
+        self.assertEqual(self.get('/status', origin=self.origin)[0], 200)
+        self.assertEqual(errors, [])
+
 
 if __name__ == '__main__':
     unittest.main()
