@@ -92,7 +92,8 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 ### 2. Optional: a real Pages deploy
 1. Push this branch, then Actions → **pages** → **Run workflow**, choosing the branch. (One-time: Settings → Pages → Source: GitHub Actions.)
 2. Open `https://tjx62.github.io/tunic-tuner/` in each browser, with the Bridge app running (no extra origin needed: the hosted origin is built in). Repeat steps 3-6 above.
-3. Remember the deploy is public; run it only when you want the site live.
+3. The deploy job only runs from `main`: a run on another branch builds the site and stops. To try a branch for real, use the local https test server instead.
+4. Remember the deploy is public; run it only when you want the site live.
 
 ## What to check (summary)
 1. The 3D picker loads at the test address (both models, tint changes).
@@ -106,3 +107,10 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 - With the permission check off (`--disable-features=LocalNetworkAccessChecks`) on the same page: `/status` and `POST /colors` returned 200, and the picker's Live panel read "Waiting for SoH" (the bridge answered; no game was running). So the origin allow-list and CORS are right and the permission is the only gate.
 - Preflight from `https://tunic.test:8443` returned `Access-Control-Allow-Origin` for that origin and `Access-Control-Allow-Private-Network: true`; another origin got `403`.
 - Not done here: seeing the prompt, clicking Allow, a game receiving colors, Firefox, Safari. Do these in the checklist above. Granting via DevTools (`Browser.setPermission`) did not release the pending request, so answer the prompt by hand.
+
+## Deploy safety
+The workflows pin every Action to a commit SHA, give each job only the permissions it needs, and deploy Pages only from `main`. These repo settings cannot be set from the repo; the maintainer sets them by hand:
+1. **Environment `github-pages`** (Settings → Environments): add a required reviewer, and limit deployment branches to `main`.
+2. **Branch protection or a ruleset on `main`** (Settings → Rules): require a pull request, block force-pushes, block deletion.
+3. **2FA or a passkey** on the account, and on any organization that owns the repo.
+4. **Optional:** Settings → Actions → General → allow only actions from GitHub, verified creators, or pinned SHAs.
