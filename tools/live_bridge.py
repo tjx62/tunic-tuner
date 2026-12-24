@@ -58,7 +58,7 @@ def build_parser():
     p.add_argument('--pj64-port', type=int, default=PJ64_PORT, help='TCP port the Project64 script connects to (default %(default)s; 0 = off)')
     p.add_argument('--allow-origin', action='append', default=[], metavar='ORIGIN',
                    help='also accept this page origin, exactly, e.g. https://localhost:8443 (repeatable; https only; '
-                        'the hosted picker https://tjx62.github.io is always accepted). Also: TUNIC_BRIDGE_ORIGINS, comma separated')
+                        'the hosted picker https://tunic-tuner.github.io is always accepted). Also: TUNIC_BRIDGE_ORIGINS, comma separated')
     p.add_argument('--twitch', action='store_true', help='read Twitch chat from the start (needs an earlier sign-in)')
     p.add_argument('--twitch-channel', help="channel whose chat to read (default: the signed-in account's)")
     p.add_argument('--twitch-client-id', default=CLIENT_ID, help='Client ID of your own Twitch app (public client)')

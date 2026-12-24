@@ -16,7 +16,7 @@ On Windows (PowerShell), compare the result with the line for your file in `SHA2
 
 To check that GitHub Actions built the file from this repository (needs the [GitHub CLI](https://cli.github.com/)):
 
-    gh attestation verify TunicBridge.exe -R tjx62/tunic-tuner
+    gh attestation verify TunicBridge.exe -R tunic-tuner/tunic-tuner
 
 ## Updates
 On start, and from **Check for updates**, the app asks the GitHub releases API for the newest `v*` release and shows a link when it is newer than `app/version.py`. Failures are silent (GitHub answers only for a public repository, since the app sends no sign-in). To release: change `app/version.py`, then push the matching `v*` tag; CI refuses a tag that differs.

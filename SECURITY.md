@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Use GitHub's private vulnerability reporting: on `tjx62/tunic-tuner`, open the **Security** tab and choose **Report a vulnerability**. Please don't open a public issue for a security problem.
+Use GitHub's private vulnerability reporting: on `tunic-tuner/tunic-tuner`, open the **Security** tab and choose **Report a vulnerability**. Please don't open a public issue for a security problem.
 
 ## Local servers and their threat model
 
@@ -38,21 +38,21 @@ CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`,
 
 **Visible changes.** When a request changes the chat rules (`PUT /chat/config`), starts or cancels a Twitch sign-in, signs out, or connects or disconnects Twitch, the bridge prints one line to its console (the app: its log) with what changed and the request's `Origin`, e.g. `Bridge: chat rules saved, tips_enabled: false -> true (turned on), tips_min: 5 -> 1 (lowered) (from http://localhost:8812)`. A line shows setting names and values only, never a token.
 
-#### Hosted picker origin (`https://tjx62.github.io`)
+#### Hosted picker origin (`https://tunic-tuner.github.io`)
 
 Players may open the picker from GitHub Pages and use Live against the bridge on their own computer. The bridge therefore also accepts an **explicit allowlist** of page origins, matched exactly (scheme + host + port, no wildcard, never `*`):
 
 - the loopback origins above;
-- `https://tjx62.github.io` (`HOSTED_ORIGIN`), always, for colours only (see below);
+- `https://tunic-tuner.github.io` (`HOSTED_ORIGIN`), always, for colours only (see below);
 - extra origins from `--allow-origin ORIGIN` (repeatable, on `tools/live_bridge.py` and the app) or `TUNIC_BRIDGE_ORIGINS` (comma separated), for testing. They must be `https://host[:port]` (or loopback); a wildcard, path, or `http://` on a non-loopback host is refused at start-up. They are not a saved setting, so no page can widen the list.
 
-Everything else, including lookalikes (`https://tjx62.github.io.evil.com`, `http://tjx62.github.io`, `https://evil.github.io`, `Origin: null`), gets 403 on every route and on `OPTIONS` (`tests/test_hosted_origin.py`). Preflights from allowed origins also carry `Access-Control-Allow-Private-Network: true`.
+Everything else, including lookalikes (`https://tjx62.github.io` (the old origin), `https://tunic-tuner.github.io.evil.com`, `http://tunic-tuner.github.io`, `https://evil.github.io`, `Origin: null`), gets 403 on every route and on `OPTIONS` (`tests/test_hosted_origin.py`). Preflights from allowed origins also carry `Access-Control-Allow-Private-Network: true`.
 
 **Twitch and chat routes are for loopback pages only.** `/twitch/*` and `/chat/*` (GET, POST, PUT and their preflights) refuse every non-loopback `Origin` with 403: the hosted origin and any `--allow-origin` / `TUNIC_BRIDGE_ORIGINS` extra included. Only `/status`, `/state`, `/colors` and `/restore` answer them. So a compromised hosted page cannot read chat usernames, change the chat rules, sign out or connect Twitch. The picker's Twitch panel, when loaded from a non-loopback origin, makes no such calls and says the panel works from the local picker (`Start.bat` or Docker).
 
 **What the hosted origin can do:** change tunic colours and read the game status (the table below), nothing else. **No token passes through the page**: Twitch and StreamElements tokens stay in the bridge app, and no endpoint returns or accepts one. The app's own settings page and the StreamElements token routes still require the app's own `Host` and `Origin`, so the hosted origin cannot reach them.
 
-**Trust moves to the origin, and an origin has no path.** `https://tjx62.github.io` is shared by **every** GitHub Pages site under `tjx62.github.io`, not only `tjx62.github.io/tunic-tuner`: any of them could run script that talks to every bridge. Whoever can publish to any of those sites (a compromised GitHub account or Pages deployment) has the reach of a hostile localhost page (risk 1), limited for this origin to colours and game status. Keep the account on two-factor sign-in and the Pages sources to reviewed code. A later task moves the picker to its own origin, which narrows this.
+**Trust moves to the origin, and an origin has no path.** The hosted picker lives at `https://tunic-tuner.github.io/tunic-tuner/`, but the bridge trusts `https://tunic-tuner.github.io`: a browser origin is scheme + host + port and carries no path, so every GitHub Pages site under one account or org shares it. The picker first ran on `https://tjx62.github.io`, which is shared with the maintainer's other Pages sites; it moved to the `tunic-tuner` org so that only this project's site has that origin, and the bridge no longer trusts the old one (it gets 403 like any foreign origin). Whoever can publish to a Pages site on the trusted origin (a compromised GitHub account or Pages deployment) has the reach of a hostile localhost page (risk 1), limited for this origin to colours and game status. **Keep this the only GitHub Pages site in the `tunic-tuner` org, or every other site there gets the same reach.** Keep the org's accounts on two-factor sign-in and the Pages source to reviewed code.
 
 **Browser side.** Chrome and Edge (Local Network Access, "Apps on device") and Firefox ask the user before a public https page may call `127.0.0.1`; if refused, the fetch fails and the picker says what to allow. Safari blocks `http://127.0.0.1` from https pages as mixed content, so Live from the hosted page does not work there: use the local picker (`Start.bat`, Docker). These prompts are a second gate, not a replacement for the origin allowlist.
 

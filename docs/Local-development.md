@@ -11,7 +11,7 @@ How to set up a copy of this repo for changing it. Using the app is covered in [
 
 ## 2. Clone and run the picker
 ```bash
-git clone https://github.com/tjx62/tunic-tuner.git && cd tunic-tuner
+git clone https://github.com/tunic-tuner/tunic-tuner.git && cd tunic-tuner
 python -m http.server 8813
 ```
 Open <http://localhost:8813/index.html?mode=3d>. A server is required (ES modules); opening the file directly won't work. Add `&focus=child` or `&focus=adult` to frame one model, `&version=3ds` or `&version=remake` for the other models. On Windows `Start.bat` does the same on **port 8812** and opens the browser.
