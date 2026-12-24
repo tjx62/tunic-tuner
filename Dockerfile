@@ -14,7 +14,7 @@ COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 
 WORKDIR /usr/share/nginx/html
-COPY index.html cosmetics.js chat_logic.js chat.js app3d.js object_link_child.glb object_link_boy.glb object_link_child_3ds.glb object_link_boy_3ds.glb object_link_child_remake.glb object_link_boy_remake.glb ./
+COPY index.html picker.css picker.js export_ui.js live_ui.js apply_ui.js cosmetics.js chat_logic.js chat.js app3d.js object_link_child.glb object_link_boy.glb object_link_child_3ds.glb object_link_boy_3ds.glb object_link_child_remake.glb object_link_boy_remake.glb ./
 COPY vendor/ ./vendor/
 
 USER 101

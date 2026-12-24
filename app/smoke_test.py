@@ -7,7 +7,7 @@
 
 The app gets its own temporary settings folder and free ports, so a running copy is not disturbed.
 """
-import argparse, json, os, signal, socket, subprocess, sys, tempfile, time, urllib.request
+import argparse, json, os, random, signal, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -21,10 +21,23 @@ class SmokeError(Exception):
     pass
 
 
+_handed_out = set()
+
+
 def free_port():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
+    """A port that is free now, never handed out twice in this process, and below the OS ephemeral range
+    (so an outgoing connection from another test or program cannot be given it before the bridge binds)."""
+    while True:
+        port = random.randrange(20000, 30000)
+        if port in _handed_out:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+        _handed_out.add(port)
+        return port
 
 
 def isolated_env(folder, base=None):

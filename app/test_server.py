@@ -1,15 +1,28 @@
 """The bridge started in-process on spare ports: the settings API, the page and the core endpoints."""
-import json, re, socket, tempfile, time, unittest, urllib.error, urllib.request
+import json, random, re, socket, tempfile, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 from app import server, settings
 from app.update import UpdateChecker
 
 
+_handed_out = set()
+
+
 def free_port():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
+    """A port that is free now, never handed out twice in this process, and below the OS ephemeral range
+    (so an outgoing connection from another test or program cannot be given it before the bridge binds)."""
+    while True:
+        port = random.randrange(20000, 30000)
+        if port in _handed_out:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+        _handed_out.add(port)
+        return port
 
 
 def request(url, body=None, headers=None):
@@ -138,6 +151,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(request(self.url + 'settings', change, {'Content-Type': 'text/plain'})[0], 415)
         self.assertEqual(settings.load(self.path), self.config)
         self.assertEqual(request(self.url + 'settings', change, {'Origin': self.url.rstrip('/')})[0], 200)
+
+    def test_hosted_picker_origin_reaches_the_picker_routes_but_not_settings(self):
+        hosted = {'Origin': 'https://tunic-tuner.github.io'}
+        code, _ = request(self.url + 'status', headers=hosted)
+        self.assertEqual(code, 200)
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'https://tunic-tuner.github.io.evil.com'})[0], 403)
+        for route, body in (('settings', {'game_target': 'soh'}), ('streamelements/token', {'token': 'x'}), ('update', {})):
+            self.assertEqual(request(self.url + route, body, hosted)[0], 403, route)
+        self.assertEqual(request(self.url + 'settings', headers=hosted)[0], 403)
+        self.assertEqual(settings.load(self.path), self.config)
 
     def test_start_with_os(self):
         for on in (True, False):

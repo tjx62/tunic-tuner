@@ -3,7 +3,7 @@ import json, re, threading, urllib.request
 
 from app.version import VERSION
 
-REPO = 'tjx62/tunic-picker'
+REPO = 'tunic-tuner/tunic-tuner'
 API = 'https://api.github.com/repos/%s/releases?per_page=30' % REPO
 RELEASE_PAGE = 'https://github.com/%s/releases/tag/' % REPO
 TAG = re.compile(r'v?(\d+(?:\.\d+){0,3})\Z', re.ASCII)

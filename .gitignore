@@ -21,3 +21,5 @@ node_modules/
 # PyInstaller output
 build/
 dist/
+_site/
+.pages-test/

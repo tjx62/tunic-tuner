@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Use GitHub's private vulnerability reporting: on `tjx62/tunic-tuner`, open the **Security** tab and choose **Report a vulnerability**. Please don't open a public issue for a security problem.
+Use GitHub's private vulnerability reporting: on `tunic-tuner/tunic-tuner`, open the **Security** tab and choose **Report a vulnerability**. Please don't open a public issue for a security problem.
 
 ## Local servers and their threat model
 
@@ -32,18 +32,40 @@ Checked: a `Host: evil.example` request and a request with `Origin: http://local
 
 ### Bridge API (`bridge/http_api.py`)
 
-CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`, line 18), because the picker can be served from any port. Other origins get 403 before anything runs. There is **no `Host` check** and no credential.
+CORS allows any `http(s)://localhost|127.0.0.1|[::1]` on **any port** (`ORIGIN`, line 18), because the picker can be served from any port. Other origins get 403 before anything runs. Every route also checks the **`Host` header** (below). There is no credential.
+
+**Host check (DNS rebinding).** Every route, including `OPTIONS`, answers only when `Host` is `127.0.0.1`, `localhost` or `[::1]`, with or without a port (`HOST`). Anything else, or no `Host`, gets 403 before any route runs, with no CORS headers. A rebound page (a foreign name pointed at 127.0.0.1) sends its own name in `Host`, so it can no longer read `/state`, `/twitch/status` and the rest (`tests/test_hosted_origin.py`, `HostHeader`). The desktop app serves this same handler and passes through it (`app/test_server*.py`).
+
+**Visible changes.** When a request changes the chat rules (`PUT /chat/config`), starts or cancels a Twitch sign-in, signs out, or connects or disconnects Twitch, the bridge prints one line to its console (the app: its log) with what changed and the request's `Origin`, e.g. `Bridge: chat rules saved, tips_enabled: false -> true (turned on), tips_min: 5 -> 1 (lowered) (from http://localhost:8812)`. A line shows setting names and values only, never a token.
+
+#### Hosted picker origin (`https://tunic-tuner.github.io`)
+
+Players may open the picker from GitHub Pages and use Live against the bridge on their own computer. The bridge therefore also accepts an **explicit allowlist** of page origins, matched exactly (scheme + host + port, no wildcard, never `*`):
+
+- the loopback origins above;
+- `https://tunic-tuner.github.io` (`HOSTED_ORIGIN`), always, for colours only (see below);
+- extra origins from `--allow-origin ORIGIN` (repeatable, on `tools/live_bridge.py` and the app) or `TUNIC_BRIDGE_ORIGINS` (comma separated), for testing. They must be `https://host[:port]` (or loopback); a wildcard, path, or `http://` on a non-loopback host is refused at start-up. They are not a saved setting, so no page can widen the list.
+
+Everything else, including lookalikes (`https://tjx62.github.io` (the old origin), `https://tunic-tuner.github.io.evil.com`, `http://tunic-tuner.github.io`, `https://evil.github.io`, `Origin: null`), gets 403 on every route and on `OPTIONS` (`tests/test_hosted_origin.py`). Preflights from allowed origins also carry `Access-Control-Allow-Private-Network: true`.
+
+**Twitch and chat routes are for loopback pages only.** `/twitch/*` and `/chat/*` (GET, POST, PUT and their preflights) refuse every non-loopback `Origin` with 403: the hosted origin and any `--allow-origin` / `TUNIC_BRIDGE_ORIGINS` extra included. Only `/status`, `/state`, `/colors` and `/restore` answer them. So a compromised hosted page cannot read chat usernames, change the chat rules, sign out or connect Twitch. The picker's Twitch panel, when loaded from a non-loopback origin, makes no such calls and says the panel works from the local picker (`Start.bat` or Docker).
+
+**What the hosted origin can do:** change tunic colours and read the game status (the table below), nothing else. **No token passes through the page**: Twitch and StreamElements tokens stay in the bridge app, and no endpoint returns or accepts one. The app's own settings page and the StreamElements token routes still require the app's own `Host` and `Origin`, so the hosted origin cannot reach them.
+
+**Trust moves to the origin, and an origin has no path.** The hosted picker lives at `https://tunic-tuner.github.io/tunic-tuner/`, but the bridge trusts `https://tunic-tuner.github.io`: a browser origin is scheme + host + port and carries no path, so every GitHub Pages site under one account or org shares it. The picker first ran on `https://tjx62.github.io`, which is shared with the maintainer's other Pages sites; it moved to the `tunic-tuner` org so that only this project's site has that origin, and the bridge no longer trusts the old one (it gets 403 like any foreign origin). Whoever can publish to a Pages site on the trusted origin (a compromised GitHub account or Pages deployment) has the reach of a hostile localhost page (risk 1), limited for this origin to colours and game status. **Keep this the only GitHub Pages site in the `tunic-tuner` org, or every other site there gets the same reach.** Keep the org's accounts on two-factor sign-in and the Pages source to reviewed code.
+
+**Browser side.** Chrome and Edge (Local Network Access, "Apps on device") and Firefox ask the user before a public https page may call `127.0.0.1`; if refused, the fetch fails and the picker says what to allow. Safari blocks `http://127.0.0.1` from https pages as mixed content, so Live from the hosted page does not work there: use the local picker (`Start.bat`, Docker). These prompts are a second gate, not a replacement for the origin allowlist.
 
 | Endpoint | What it can do |
 |---|---|
 | `GET /status`, `/state` | Whether the game is connected; last colours sent |
 | `POST /colors`, `/restore` | Write tunic colours into RetroArch, SoH, Project64 or Ocarina of Time 3D in Azahar (only `#rrggbb` values, 4 KiB; `parse_body`) |
-| `GET /twitch/status` | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:148`) |
-| `POST /twitch/login` | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
-| `POST /twitch/logout` | Deletes the saved Twitch token and disconnects chat, channel points, bits and tips |
-| `POST /twitch/connect`, `/disconnect` | Start/stop reading chat and, if turned on, channel point redemptions, bits cheers and StreamElements tips |
-| `GET/PUT /chat/config` | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits, whether tips count and from what amount) |
-| `GET /chat/recent` | Recent chat commands, reward redemptions, bits cheers and tips, with usernames (for tips, the name the tipper typed), what they typed, the bits cheered and the tip amounts |
+| `GET /twitch/status` (loopback pages only) | Signed-in name, channel, errors. **No token** (`bridge/twitch_service.py:148`) |
+| `POST /twitch/login` (loopback pages only) | Starts the Twitch device sign-in; returns a code that the *user* must approve on twitch.tv |
+| `POST /twitch/logout` (loopback pages only) | Deletes the saved Twitch token and disconnects chat, channel points, bits and tips |
+| `POST /twitch/connect`, `/disconnect` (loopback pages only) | Start/stop reading chat and, if turned on, channel point redemptions, bits cheers and StreamElements tips |
+| `GET/PUT /chat/config` (loopback pages only) | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits, whether tips count and from what amount) |
+| `GET /chat/recent` (loopback pages only) | Recent chat commands, reward redemptions, bits cheers and tips, with usernames (for tips, the name the tipper typed), what they typed, the bits cheered and the tip amounts |
 
 The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not serve them (verified: 404). No endpoint returns or accepts a Twitch or StreamElements token.
 
@@ -53,14 +75,14 @@ The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not
 
 1. **Any page served from another localhost port can call the whole API.** `Origin: http://localhost:9999` gets `POST /colors` 200 with a matching `Access-Control-Allow-Origin`. This is the price of letting the picker run on any port. A malicious or compromised dev server, local web app or container-published page you open in the same browser is enough.
 2. **Any local process can call it with no credential**, as `curl` does. It needs no browser at all.
-3. **No `Host` check on the bridge, so DNS rebinding can read.** A rebound page's own `GET` has no `Origin`, so `GET /twitch/status`, `/chat/config`, `/chat/recent` and `/state` answer it (verified with `Host: evil.example`; `/state` on the desktop app too). Its `POST`/`PUT` carry the foreign `Origin` and are refused. So rebinding leaks chat usernames and settings, not control. The settings server is not affected for its own routes.
+3. **DNS rebinding: closed.** It used to read `/twitch/status`, `/chat/config`, `/chat/recent` and `/state`, because a rebound page's own `GET` carries no `Origin`. The `Host` check now answers 403 to `Host: evil.example` on every route before anything runs. (Kept as a number so the list keeps its order.)
 
 **What an attacker with this access can actually do:**
 
 | Goal | Possible? |
 |---|---|
 | Change tunic colours in the game | **Yes**, the worst effect on gameplay. It's cosmetic and `POST /restore?target=soh` (or `azahar`, `pj64`) undoes it |
-| Disrupt the streamer's chat setup (`PUT /chat/config`, `logout`, `connect`/`disconnect`) | **Yes**: e.g. turn chat control off, loosen limits so chat can spam colours, or sign out |
+| Disrupt the streamer's chat setup (`PUT /chat/config`, `logout`, `connect`/`disconnect`) | **Yes** from a localhost page or local process (not from the hosted origin), and each change prints a line in the bridge's console. E.g. turn chat control off, loosen limits so chat can spam colours, or sign out |
 | Start a Twitch sign-in | Yes, but the attacker can't approve it: the user must enter the code on twitch.tv |
 | Read the Twitch token | **No** via HTTP. Only a local process that can read the file (below) |
 | Replace the Twitch token with the attacker's | **No** via HTTP. `login` only starts the user-approved flow |
@@ -91,6 +113,6 @@ It only parses options and starts the bridge above. `--bind 0.0.0.0` (needed whe
 
 **Recommendation: don't add the token now.** The worst realistic outcome is changed tunic colours or reset chat settings from a hostile localhost page; no secret is exposed. A manual paste step hurts every user to defend a rare case. Instead, as a small follow-up:
 
-1. Add a `Host` check to the bridge handler (`127.0.0.1`, `localhost`, `[::1]` with a port), as `app/server.py:66` does. This closes risk 3 with no UX cost.
+1. ~~Add a `Host` check to the bridge handler~~ Done: it closes risk 3 with no UX cost.
 2. Keep the Twitch routes out of the desktop app (already true) and keep the rule that **no endpoint ever returns or accepts a token**. Add a test for it.
 3. Revisit the token **if** a route ever exposes secrets, or if the bridge is commonly bound to `0.0.0.0`. Then limit it to the `/twitch/*` and `/chat/*` routes, so colour changes stay frictionless.

@@ -50,7 +50,8 @@ class BrowserLink:
 TOKEN_ROUTE = '/streamelements/token'
 
 
-def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None, twitch=None, tip_store=None):
+def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None, twitch=None, tip_store=None,
+                     extra_origins=()):
     """The core handler with the settings page, GET/POST /settings, GET /log and GET/POST /update added; every
     other request goes to the core (with the /twitch/* and /chat/* routes when `twitch` is a TwitchService).
     `auto` is an app.autostart object (None: not supported here). `tip_store` is the StreamElements TipTokenStore:
@@ -60,7 +61,8 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
     link = link or BrowserLink(log)
     updates = updates or UpdateChecker()
 
-    class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch)):
+    class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch, extra_origins=extra_origins,
+                                         audit=lambda line: log.add(line))):
         def _reply(self, code, body, kind='application/json'):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
@@ -92,7 +94,7 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
         def _note_picker(self):
             origin = self.headers.get('Origin')
             if (origin and urlparse(self.path).path in PICKER_ROUTES and not self._own_request()
-                    and bridge.http_api.ORIGIN.match(origin)):
+                    and self.origin_ok(origin)):
                 link.seen(origin)
 
         def _autostart(self, on):
@@ -263,7 +265,8 @@ class Bridge:
     `core`, `state` and `twitch` are the shared bridge.Core, bridge.state.State and TwitchService, and `log` the
     LogBuffer the page shows, for other parts of the app."""
 
-    def __init__(self, config, path=None, auto=None, updates=None, config_dir=None, twitch_factory=bridge.TwitchService):
+    def __init__(self, config, path=None, auto=None, updates=None, config_dir=None, twitch_factory=bridge.TwitchService,
+                 extra_origins=()):
         """Raises OSError if the HTTP port is not available. A busy Sail or Project64 port only turns it off."""
         self.log = LogBuffer()
         self.state = bridge.state.State()
@@ -282,7 +285,7 @@ class Bridge:
         self.connect_on_start = config['twitch_connect_on_start']
         try:
             handler = make_app_handler(self.core, path or settings.settings_path(), dict(config), self.log, self.link,
-                                       auto, self.updates, self.twitch, getattr(getattr(self.twitch, 'tips', None), 'store', None))
+                                       auto, self.updates, self.twitch, getattr(getattr(self.twitch, 'tips', None), 'store', None), extra_origins)
             self.http = HTTPServer((bind, config['http_port']), handler)
         except OSError:
             self._close_outputs()

@@ -1,4 +1,4 @@
-"""The HTTP API the picker page talks to (CORS only for pages served from localhost / 127.0.0.1).
+"""The HTTP API the picker page talks to (CORS only for pages from localhost / 127.0.0.1, the hosted picker and configured extra origins).
 
   GET  /status, GET /state, POST /colors?target=retroarch|soh|azahar|pj64, POST /restore?target=soh|azahar|pj64
   (target=azahar answers 501 when Azahar runs a game other than Ocarina of Time 3D, Europe or USA;
@@ -7,9 +7,12 @@
   With a TwitchService:
   GET  /twitch/status, POST /twitch/login|logout|connect|disconnect, GET|PUT /chat/config, GET /chat/recent
   POST /twitch/hype-test: a ~20 s test rainbow without Twitch (again = restart); 409 + error when it can't run.
+  /twitch/* and /chat/* answer pages from this computer only (localhost, 127.0.0.1, [::1]): never the hosted
+  picker or extra origins. Every route answers only when the Host header names this computer (DNS rebinding).
+  Sign-in changes and chat-rule changes print one line each (audit) with the request's Origin, never a token.
   /twitch/status: hype_train (Twitch's state) and hype_rainbow (running, test, level, hue, colors, target).
 """
-import json, re
+import json, os, re
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -20,35 +23,113 @@ from .oot3d import NotSupported
 from .twitch_auth import AuthError
 
 ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
+HOSTED_ORIGIN = 'https://tunic-tuner.github.io'      # the hosted picker (GitHub Pages)
+ORIGINS_ENV = 'TUNIC_BRIDGE_ORIGINS'            # extra exact origins, comma separated
+_HTTPS_ORIGIN = re.compile(r'^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$')
+
+
+def clean_origin(text):
+    """One extra allowed origin, exactly scheme://host[:port]: lowercase it, or ValueError.
+    https only (http is for the loopback origins, always allowed); no wildcards, paths or `*`."""
+    o = text.strip().lower() if isinstance(text, str) else ''
+    if not (_HTTPS_ORIGIN.match(o) or ORIGIN.match(o)):
+        raise ValueError('not an origin like https://example.com or https://localhost:8443: %r' % (text,))
+    return o
+
+
+def origins_from_env(env=None):
+    """The extra origins in TUNIC_BRIDGE_ORIGINS (ValueError on a bad one)."""
+    raw = (os.environ if env is None else env).get(ORIGINS_ENV, '')
+    return [clean_origin(t) for t in raw.split(',') if t.strip()]
+
+
+HOST = re.compile(r'^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$', re.I)
+LOCAL_ONLY = ('/twitch/', '/chat/')              # routes only a loopback page may use
+
+
+def describe_change(old, new):
+    """One line naming the chat settings that differ, `name: old -> new` (nothing if none)."""
+    def show(v):
+        t = json.dumps(v) if not isinstance(v, str) else v
+        return t if len(t) <= 60 else t[:57] + '...'
+    parts = []
+    for k in new:
+        a, b = old.get(k), new[k]
+        if a == b:
+            continue
+        hint = ''
+        if isinstance(b, bool):
+            hint = ' (turned on)' if b else ' (turned off)'
+        elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            hint = ' (raised)' if b > a else ' (lowered)'
+        parts.append('%s: %s -> %s%s' % (k, show(a), show(b), hint))
+    return '; '.join(parts)
+
+
+def _print_audit(line):
+    print(line, flush=True)
 
 
 TWITCH_POSTS = ('/twitch/login', '/twitch/logout', '/twitch/connect', '/twitch/disconnect')
 
 
-def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
+def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None, extra_origins=(), audit=None):
     """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app).
-    `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes."""
+    `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes.
+    `audit(line)` gets one line per sensitive change (default: print it). Never a token.
+    Allowed page origins: the loopback ones, HOSTED_ORIGIN and `extra_origins`; exact match, never a wildcard."""
+    allowed = {HOSTED_ORIGIN} | {clean_origin(o) for o in extra_origins}
+    audit = audit or _print_audit
     core = core or Core(ra, sail, azahar=azahar, pj64=pj64)
     ra, sail, azahar, pj64 = core.ra, core.sail, core.azahar, core.pj64
 
     class H(BaseHTTPRequestHandler):
         server_version = 'TunicBridge'
 
+        @staticmethod
+        def origin_ok(o):
+            return bool(o) and (o in allowed or bool(ORIGIN.match(o)))
+
         def log_message(self, *a):
             pass
+
+        def _local_only(self):
+            return urlparse(self.path).path.startswith(LOCAL_ONLY)
+
+        def _origin_ok_here(self, o):
+            """Is page origin `o` allowed on this route? /twitch/* and /chat/* take loopback pages only."""
+            if self._local_only():
+                return bool(o) and bool(ORIGIN.match(o))
+            return self.origin_ok(o)
+
+        def _host_ok(self):
+            return bool(HOST.match(self.headers.get('Host') or ''))
+
+        def _deny_host(self):
+            body = b'{"error": "host not allowed"}'
+            self.send_response(403)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(body)
+
+        def _note(self, what):
+            audit('Bridge: %s (from %s)' % (what, self.headers.get('Origin') or 'no Origin: not a web page'))
 
         def _cors(self):
             o = self.headers.get('Origin')
             if o is None:
                 return True
-            if not ORIGIN.match(o):
+            if not self._origin_ok_here(o):
                 return False
             self.send_header('Access-Control-Allow-Origin', o)
             self.send_header('Vary', 'Origin')
             return True
 
         def _send(self, code, obj):
-            if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
+            if self.headers.get('Origin') and not self._origin_ok_here(self.headers['Origin']):
                 code, obj = 403, {'error': 'origin not allowed'}
             body = json.dumps(obj).encode()
             self.send_response(code)
@@ -60,7 +141,9 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
             self.wfile.write(body)
 
         def do_OPTIONS(self):
-            if not ORIGIN.match(self.headers.get('Origin', '')):
+            if not self._host_ok():
+                return self._deny_host()
+            if not self._origin_ok_here(self.headers.get('Origin', '')):
                 self.send_response(403); self.end_headers(); return
             self.send_response(204)
             self._cors()
@@ -73,7 +156,7 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
         def _foreign(self):
             """Another site's page: refuse before doing anything."""
             o = self.headers.get('Origin')
-            return o is not None and not ORIGIN.match(o)
+            return o is not None and not self._origin_ok_here(o)
 
         def _twitch_get(self, path):
             if self._foreign():
@@ -89,8 +172,13 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
                 return self._send(403, {'error': 'origin not allowed'})
             try:
                 if path == '/twitch/login':
-                    return self._send(200, twitch.login())
+                    reply = twitch.login()
+                    self._note('Twitch sign-in started')
+                    return self._send(200, reply)
                 getattr(twitch, path.rsplit('/', 1)[1])()
+                self._note({'/twitch/logout': 'signed out of Twitch (or cancelled the sign-in)',
+                            '/twitch/connect': 'Twitch chat connected',
+                            '/twitch/disconnect': 'Twitch chat disconnected'}[path])
             except AuthError as e:
                 return self._send(409 if path == '/twitch/connect' else 502, {'error': str(e)})
             except OSError:
@@ -99,6 +187,8 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
             self._send(200, {'ok': True})
 
         def do_PUT(self):
+            if not self._host_ok():
+                return self._deny_host()
             if not twitch or urlparse(self.path).path != '/chat/config':
                 return self._send(404, {'error': 'not found'})
             if self._foreign():
@@ -107,6 +197,7 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
                 n = int(self.headers.get('Content-Length', '0'))
                 if not 0 <= n <= 65536:
                     return self._send(400, {'error': 'settings too large'})
+                old = twitch.rules.config.to_dict()
                 config = twitch.set_config(json.loads(self.rfile.read(n)))
             except ConfigError as e:
                 return self._send(400, {'error': str(e)})
@@ -114,15 +205,19 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
                 return self._send(400, {'error': 'expected a JSON object of chat settings'})
             except OSError:
                 return self._send(500, {'error': 'could not save the settings'})
+            changed = describe_change(old, config.to_dict())
+            self._note('chat rules saved, ' + (changed or 'nothing changed'))
             self._send(200, config.to_dict())
 
         def do_GET(self):
+            if not self._host_ok():
+                return self._deny_host()
             path = urlparse(self.path).path
             if twitch and path in ('/twitch/status', '/chat/config', '/chat/recent'):
                 return self._twitch_get(path)
             if path not in ('/status', '/state'):
                 return self._send(404, {'error': 'not found'})
-            if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
+            if self.headers.get('Origin') and not self.origin_ok(self.headers['Origin']):
                 return self._send(403, {})
             if path == '/state':
                 s = core.state.snapshot()
@@ -138,6 +233,8 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
                              'pj64': bool(pj64 and pj64.connected())})
 
         def do_POST(self):
+            if not self._host_ok():
+                return self._deny_host()
             u = urlparse(self.path)
             if twitch and u.path == '/twitch/hype-test':
                 if self._foreign():
@@ -151,7 +248,7 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None):
             target = (parse_qs(u.query).get('target') or ['retroarch'])[0]
             if not core.has_target(target):
                 return self._send(400, {'error': 'unknown target'})
-            if self.headers.get('Origin') and not ORIGIN.match(self.headers['Origin']):
+            if self.headers.get('Origin') and not self.origin_ok(self.headers['Origin']):
                 return self._send(403, {'error': 'origin not allowed'})
             if u.path == '/restore':
                 if target == 'retroarch':
