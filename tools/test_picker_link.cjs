@@ -8,7 +8,7 @@ assert.ok(script, 'live update script');
 
 const tag = html.match(/<p[^>]*id="liveGet"[^>]*>.*?<\/p>/)[0];
 assert.ok(/ hidden>/.test(tag), 'hidden until needed');
-assert.ok(tag.includes('href="https://github.com/tjx62/tunic-picker/releases/latest"'));
+assert.ok(tag.includes('href="https://github.com/tunic-tuner/tunic-tuner/releases/latest"'));
 
 function page(reply, target) {
   const el = (extra) => Object.assign({ listeners: {}, addEventListener(n, f) { this.listeners[n] = f; } }, extra);

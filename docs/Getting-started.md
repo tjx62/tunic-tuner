@@ -2,7 +2,7 @@
 
 The picker is a static web page. The easiest way is the hosted copy; or run it on your own computer (it then needs a local web server, because it loads ES modules for the 3D models: opening `index.html` straight from disk won't work).
 
-- **Hosted:** open <https://tjx62.github.io/tunic-tuner/>. Nothing to install. Colors and the 3D models work in every browser; for [Live update](Live-update.md) see [Browsers and the hosted picker](#browsers-and-the-hosted-picker) below.
+- **Hosted:** open <https://tunic-tuner.github.io/tunic-tuner/>. Nothing to install. Colors and the 3D models work in every browser; for [Live update](Live-update.md) see [Browsers and the hosted picker](#browsers-and-the-hosted-picker) below.
 
 Local options:
 
@@ -13,7 +13,7 @@ Local options:
 The Docker container and `Start.bat` both use port 8812, so run one of them at a time.
 
 ## Browsers and the hosted picker
-Live update from the hosted page means a web page on the internet talking to the [Tunic Bridge app](../app/README.md) on your own computer (`http://127.0.0.1:8814`). Browsers protect against that, so the first time you tick **Live** they ask you. The bridge only accepts the hosted picker's address, `https://tjx62.github.io`.
+Live update from the hosted page means a web page on the internet talking to the [Tunic Bridge app](../app/README.md) on your own computer (`http://127.0.0.1:8814`). Browsers protect against that, so the first time you tick **Live** they ask you. The bridge only accepts the hosted picker's address, `https://tunic-tuner.github.io`.
 
 | Browser | What you see | What you do |
 | --- | --- | --- |

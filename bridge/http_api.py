@@ -23,7 +23,7 @@ from .oot3d import NotSupported
 from .twitch_auth import AuthError
 
 ORIGIN = re.compile(r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$')
-HOSTED_ORIGIN = 'https://tjx62.github.io'      # the hosted picker (GitHub Pages)
+HOSTED_ORIGIN = 'https://tunic-tuner.github.io'      # the hosted picker (GitHub Pages)
 ORIGINS_ENV = 'TUNIC_BRIDGE_ORIGINS'            # extra exact origins, comma separated
 _HTTPS_ORIGIN = re.compile(r'^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$')
 

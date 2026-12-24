@@ -40,9 +40,9 @@ class CheckTests(unittest.TestCase):
         c = self.checker(releases('v0.2.0'))
         self.assertTrue(c.check())
         self.assertEqual(c.snapshot(), {'current': '0.1.0', 'latest': 'v0.2.0', 'available': True,
-                                        'url': 'https://github.com/tjx62/tunic-picker/releases/tag/v0.2.0'})
+                                        'url': 'https://github.com/tunic-tuner/tunic-tuner/releases/tag/v0.2.0'})
         self.assertEqual(self.requests[0].full_url,
-                         'https://api.github.com/repos/tjx62/tunic-picker/releases?per_page=30')
+                         'https://api.github.com/repos/tunic-tuner/tunic-tuner/releases?per_page=30')
         self.assertEqual(self.requests[0].get_header('User-agent'), 'TunicBridge')
 
     def test_same_older_or_none(self):

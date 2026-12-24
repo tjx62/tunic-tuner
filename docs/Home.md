@@ -4,7 +4,7 @@ Tunic Tuner is an Ocarina of Time tunic color picker. Pick a color, see the shad
 
 ![Tunic Tuner with a purple tunic on Young and Adult Link next to the color wheel](images/hero.png)
 
-These pages live in the repo's [`docs/`](https://github.com/tjx62/tunic-tuner/tree/main/docs) folder and are copied to the GitHub Wiki when they change on `main`. To fix a page, edit it in `docs/` through a pull request: edits made in the Wiki tab are overwritten.
+These pages live in the repo's [`docs/`](https://github.com/tunic-tuner/tunic-tuner/tree/main/docs) folder and are copied to the GitHub Wiki when they change on `main`. To fix a page, edit it in `docs/` through a pull request: edits made in the Wiki tab are overwritten.
 
 ## Use the picker
 - [Getting started](Getting-started.md): run the picker with `Start.bat`, Python or Docker

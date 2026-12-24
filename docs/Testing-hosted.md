@@ -1,6 +1,6 @@
 # Testing the hosted picker
 
-The picker can be published as a static site on GitHub Pages (`https://tjx62.github.io/tunic-tuner/`). Its Live panel then calls the [Tunic Bridge app](Live-update.md) on `http://127.0.0.1:8814` on the same computer. This page shows how to build that site, and how to test it locally **without publishing**.
+The picker can be published as a static site on GitHub Pages (`https://tunic-tuner.github.io/tunic-tuner/`). Its Live panel then calls the [Tunic Bridge app](Live-update.md) on `http://127.0.0.1:8814` on the same computer. This page shows how to build that site, and how to test it locally **without publishing**.
 
 ## Build and publish
 - `python tools/build_pages.py` builds the site into `_site/` (only `index.html`, the JS files and `vendor/`; the models are embedded in `app3d.js`). It prints file sizes and fails on a remote (CDN) URL, a missing file, or a file over 20 MiB / site over 40 MiB.
@@ -87,13 +87,13 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 
 5. With a game running: drag the color wheel; the tunic changes in the game (colors apply), and the picker follows colors that chat sets.
 6. A page on **another** origin is refused: without `--allow-origin` for it, `curl -i http://127.0.0.1:8814/status -H "Origin: https://other.example"` answers `403`, and a page on that origin cannot read the bridge.
-7. The **Twitch chat** panel (tick Live) does not work from the hosted page, by design: the bridge refuses `/twitch/*` and `/chat/*` to any page that is not on this computer. The panel shows one line instead: it works from the local picker (`Start.bat` or Docker, `http://localhost:8812`). `curl -i http://127.0.0.1:8814/chat/config -H "Origin: https://tjx62.github.io"` answers `403`. The same goes for a wrong `Host` (`-H "Host: evil.example"`).
+7. The **Twitch chat** panel (tick Live) does not work from the hosted page, by design: the bridge refuses `/twitch/*` and `/chat/*` to any page that is not on this computer. The panel shows one line instead: it works from the local picker (`Start.bat` or Docker, `http://localhost:8812`). `curl -i http://127.0.0.1:8814/chat/config -H "Origin: https://tunic-tuner.github.io"` answers `403`. The same goes for a wrong `Host` (`-H "Host: evil.example"`).
 8. Reset the permission (lock icon → Site settings → Apps on device) between runs to see the prompt again.
 
 ### 2. Optional: a real Pages deploy
-1. Push this branch, then Actions → **pages** → **Run workflow**, choosing the branch. (One-time: Settings → Pages → Source: GitHub Actions.)
-2. Open `https://tjx62.github.io/tunic-tuner/` in each browser, with the Bridge app running (no extra origin needed: the hosted origin is built in). Repeat steps 3-6 above.
-3. The deploy job only runs from `main`: a run on another branch builds the site and stops. To try a branch for real, use the local https test server instead.
+1. One-time, in the `tunic-tuner/tunic-tuner` repo: **Settings → Pages → Source: GitHub Actions**. Then **Actions → pages → Run workflow** once (from `main`; the deploy job only runs there) to publish the site.
+2. The checklist URL is `https://tunic-tuner.github.io/tunic-tuner/index.html?mode=3d`. Open it in each browser, with the Bridge app running (no extra origin needed: the hosted origin is built in). Repeat steps 3-6 above.
+3. A run on another branch builds the site and stops. To try a branch for real, use the local https test server instead.
 4. Remember the deploy is public; run it only when you want the site live.
 
 ## What to check (summary)

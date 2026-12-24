@@ -8,8 +8,8 @@ from bridge.twitch_service import TwitchService
 from tests.twitch_fakes import Game
 
 EXTRA = 'https://picker.example.test:8443'
-LOOKALIKES = ('https://tjx62.github.io.evil.com', 'http://tjx62.github.io', 'https://evil.github.io', 'null',
-              'https://tjx62.github.io:8443', 'https://tjx62.github.io/', 'https://TJX62.github.io.evil.com',
+LOOKALIKES = ('https://tjx62.github.io', 'https://tunic-tuner.github.io.evil.com', 'http://tunic-tuner.github.io', 'https://evil.github.io', 'null',
+              'https://tunic-tuner.github.io:8443', 'https://tunic-tuner.github.io/', 'https://TUNIC-TUNER.github.io.evil.com',
               'https://picker.example.test', 'https://picker.example.test:8443.evil.com', 'http://picker.example.test:8443', '*', '')
 
 
