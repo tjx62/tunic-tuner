@@ -254,7 +254,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get_json('log')['link'], {'origin': None, 'seen_ago': None})
         # the app's own page and a foreign site are not the picker
         request(self.url + 'status')
-        request(self.url + 'status', headers={'Origin': self.url.rstrip('/')})
+        request(self.url + 'status', headers={'Origin': self.url.rstrip('/'), 'X-Tunic-Settings': '1'})
         request(self.url + 'status', headers={'Origin': 'http://evil.example'})
         self.assertIsNone(self.get_json('log')['link']['origin'])
         for _ in range(2):

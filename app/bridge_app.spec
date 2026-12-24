@@ -8,7 +8,7 @@ ROOT = os.path.dirname(APP)
 sys.path.insert(0, ROOT)
 
 from PyInstaller.utils.hooks import collect_submodules
-from app import tray
+from app import picker_site, tray
 
 # the exe's icon is the tray's own drawing, so no binary file is kept in the repo
 os.makedirs(workpath, exist_ok=True)
@@ -27,8 +27,11 @@ else:
 a = Analysis(
     [os.path.join(APP, 'bridge_app.py')],
     pathex=[ROOT],
-    datas=[(os.path.join(APP, 'ui'), os.path.join('app', 'ui'))],
-    hiddenimports=hidden,
+    # the picker's files: the list tools/build_pages.py builds the hosted site from, under picker/ (the .glb models
+    # are embedded in app3d.js, so nothing is bundled twice)
+    datas=[(os.path.join(APP, 'ui'), os.path.join('app', 'ui'))]
+          + [(src, os.path.normpath(os.path.join('picker', dst))) for src, dst in picker_site.bundle_files()],
+    hiddenimports=hidden + ['tools.build_pages'],
 )
 pyz = PYZ(a.pure)
 exe = EXE(

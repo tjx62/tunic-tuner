@@ -2,6 +2,8 @@
   'use strict';
   /* Live update: picker -> bridge (tools/live_bridge.py, HTTP) -> RetroArch network commands, SoH's Sail remote, a Project64 script or Azahar's RPC server. */
   var X=window.TunicExport, on=document.getElementById('liveOn'), st=document.getElementById('liveStatus'), urlEl=document.getElementById('liveUrl'), tgt=document.getElementById('liveTarget');
+  /* served by the Bridge app itself (/picker/): that app is the bridge */
+  var loc=window.location; if(loc&&/^\/picker\//.test(loc.pathname)&&loc.protocol==='http:') urlEl.value=loc.origin;
   try{ var u=localStorage.getItem('tunicBridge'); if(u) urlEl.value=u; var t0=localStorage.getItem('tunicLiveTarget'); if(t0==='soh'||t0==='retroarch'||t0==='pj64'||t0==='azahar') tgt.value=t0; }catch(e){}
   var current=tgt.value;   /* the game Live is connected to, for restoring it after a change */
   var timer=null, pollT=null, inflight=false, pending=false, last=null, THROTTLE=60;

@@ -4,7 +4,9 @@
   var U = window.BridgeUI;
   var $ = function (id) { return document.getElementById(id); };
   var api = U.makeApi(function (url, options) {
-    return fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, options));
+    // the header tells the app this is its own page, not the picker, calling /status
+    var headers = Object.assign({ 'X-Tunic-Settings': '1' }, options && options.headers);
+    return fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, options, { headers: headers }));
   });
   var FIELDS = ['sail_port', 'retroarch', 'azahar', 'pj64_port', 'bind'];
   var TW_FIELDS = ['twitch_channel', 'twitch_client_id'];

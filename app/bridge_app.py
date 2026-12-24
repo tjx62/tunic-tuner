@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # so `python app/bridge_app.py` finds `app`
 import bridge as bridge_pkg
-from app import autostart, server, settings, single_instance, tray
+from app import autostart, picker_site, server, settings, single_instance, tray
 from app.version import VERSION
 
 LOG_NAME = 'app.log'
@@ -89,7 +89,7 @@ def _wait(no_tray, url, opener, stop, quit_file=None, ready=lambda: None):
     icon = None
     if not no_tray:
         try:
-            icon = tray.make_icon(lambda: opener(url), stop.set)
+            icon = tray.make_icon(lambda: opener(url), stop.set, lambda: opener(picker_site.picker_url(url)))
         except Exception as e:      # not installed, or no display: pystray raises various types
             print('No tray icon (%s). Install app/requirements.txt or use --no-tray.' % e, file=sys.stderr)
             return 1
