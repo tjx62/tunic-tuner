@@ -92,7 +92,8 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 ### 2. Optional: a real Pages deploy
 1. Push this branch, then Actions → **pages** → **Run workflow**, choosing the branch. (One-time: Settings → Pages → Source: GitHub Actions.)
 2. Open `https://tjx62.github.io/tunic-tuner/` in each browser, with the Bridge app running (no extra origin needed: the hosted origin is built in). Repeat steps 3-6 above.
-3. Remember the deploy is public; run it only when you want the site live.
+3. The deploy job only runs from `main`: a run on another branch builds the site and stops. To try a branch for real, use the local https test server instead.
+4. Remember the deploy is public; run it only when you want the site live.
 
 ## What to check (summary)
 1. The 3D picker loads at the test address (both models, tint changes).
@@ -115,3 +116,10 @@ GitHub Pages cannot send headers, so `tools/build_pages.py` writes a `<meta http
 - **Consequence:** the hosted page can only reach a bridge on the default port 8814. A bridge on another port needs the local picker (served by `Start.bat`, Docker or `python3 -m http.server`, which have no meta policy). `python3 tools/build_pages.py --bridge-port N` adds a port to a test build.
 - **Outside text is only text:** chat, bridge replies, Twitch names and URL parameters are shown with `textContent` / DOM calls. `node tools/test_no_html_sinks.cjs` fails if `innerHTML`, `insertAdjacentHTML`, `outerHTML` or `document.write` appear in the picker JS, and `node tools/test_chat_dom.cjs` pushes a `<img onerror>` / `<script>` username and message through the chat panel and checks they show literally and create no element.
 - **Browser check:** `tests/e2e/hosted_picker.py` checks the served page has the meta tags and that no CSP violation shows in the console while the picker loads and Live talks to the bridge.
+
+## Deploy safety
+The workflows pin every Action to a commit SHA, give each job only the permissions it needs, and deploy Pages only from `main`. These repo settings cannot be set from the repo; the maintainer sets them by hand:
+1. **Environment `github-pages`** (Settings → Environments): add a required reviewer, and limit deployment branches to `main`.
+2. **Branch protection or a ruleset on `main`** (Settings → Rules): require a pull request, block force-pushes, block deletion.
+3. **2FA or a passkey** on the account, and on any organization that owns the repo.
+4. **Optional:** Settings → Actions → General → allow only actions from GitHub, verified creators, or pinned SHAs.
