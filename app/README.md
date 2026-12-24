@@ -38,7 +38,10 @@ From the repo root, Python 3.9+:
 
 Without a tray (nothing to install): `python app/bridge_app.py --no-tray`, Ctrl+C to stop.
 
-The settings page is at `http://127.0.0.1:8814/` (game target and its connection, picker link, Sail port, RetroArch and Azahar addresses, live log), next to the bridge's `/status`, `/state`, `/colors`, `/restore`, `/twitch/*` and `/chat/*`. The tray menu has **Open** and **Quit**. Starting it a second time opens the running app's page and exits. Stop `tools/live_bridge.py` first: both use the same ports.
+The settings page is at `http://127.0.0.1:8814/` (game target and its connection, picker link, Sail port, RetroArch and Azahar addresses, live log), next to the bridge's `/status`, `/state`, `/colors`, `/restore`, `/twitch/*` and `/chat/*`. The tray menu has **Open**, **Open picker** and **Quit**. Starting it a second time opens the running app's page and exits. Stop `tools/live_bridge.py` first: both use the same ports.
+
+### Open picker (no Python, no Docker, no internet)
+The settings page has an **Open picker** button and the tray menu an **Open picker** item. Both open your default browser at `http://127.0.0.1:8814/picker/index.html?mode=3d` (your own port if you changed it). The app serves the picker's static files itself, read-only, under `/picker/` (`app/picker_site.py`): the same list `tools/build_pages.py` builds the hosted site from, with the same Content-Security-Policy, and `connect-src` also names the app's own address. The page is on the app's own address, so Live needs no browser prompt and works in Safari too; its address field is filled in with that address. The Twitch panel needs the local picker (`Start.bat` or Docker), as on the hosted page. In the exe the files are bundled by `app/bridge_app.spec` (about 8 MiB compressed; the `.glb` models are inside `app3d.js`, so they are not stored twice). From source they are read from the repo.
 
 On Linux the tray needs a desktop with a system tray (see the pystray docs for its backends).
 
@@ -80,4 +83,4 @@ The page sets every key above (ports, **Bind address**, Twitch channel and Clien
 `GET /log` (app's own page only) returns `{lines: [{time, text}], link: {origin, seen_ago}}`: the last 200 log lines, kept in memory, and when a picker page last called the bridge. Other parts of the app add lines with `Bridge.log.add(text)`.
 
 ## Tests
-`python -m unittest discover -s . -p 'test_*.py'` from the repo root (no display or extra packages needed), `node app/ui/test_logic.cjs` for the page logic, and `node tools/test_picker_link.cjs` for the picker's download link.
+`python -m unittest discover -s . -p 'test_*.py'` from the repo root (no display or extra packages needed), `node app/ui/test_logic.cjs` for the page logic, and `node tools/test_picker_link.cjs` for the picker's download link. `app/test_picker_site.py` covers `/picker/` (files, content types, traversal).

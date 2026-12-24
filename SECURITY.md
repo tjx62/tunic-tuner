@@ -11,13 +11,24 @@ Tunic Tuner has no cloud service. Everything that listens is on your own machine
 | Listener | Default address | Code |
 |---|---|---|
 | Bridge HTTP API (`tools/live_bridge.py`) | `127.0.0.1:8814` (`--bind` can change it) | `tools/live_bridge.py:67`, `bridge/http_api.py` |
-| Desktop app (`app/`): the same API plus a settings page | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
+| Desktop app (`app/`): the same API plus a settings page and the read-only picker under `/picker/` | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
 | Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py`, `class Sail` |
 | Project64 script connects here (the bridge only sends it colours) | `127.0.0.1:8815` TCP | `bridge/outputs.py`, `class Pj64` |
 | RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py`, `class RetroArch` |
 | Azahar RPC server (the bridge is the client) | Azahar itself listens on **all interfaces**, UDP `45987`, no password; off by default | `bridge/outputs.py`, `class Azahar` |
 
 Docker's `8812` only serves the static page. It holds no secret and has no write API.
+
+### Picker files served by the app (`/picker/`, `app/picker_site.py`)
+
+So that a player with only the app can open the picker offline, `GET /picker/...` serves the picker's static files, read-only: the files in `tools/build_pages.py` (`FILES`, `DIRS`: `index.html`, the picker's `.js` and `.css`, `vendor/`). The `.glb` models are inside `app3d.js`, so no model file is served. These are public files, the same ones the hosted site has; no setting, token or log is among them.
+
+- **Fixed table, no file paths.** The files are listed once at start (from the repo, or from the exe's bundle). A request is looked up in that table by exact name after one URL-decode; it is never joined to a directory. So `..`, `%2e%2e`, `%2f`, an absolute path, a backslash, a NUL, a double-encoded name, a directory (`/picker/vendor/`) and any file not in the list (`README.md`, `app/server.py`, `.git/config`, the `.glb` files) get 404.
+- **Same `Host` check as the settings page:** a request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` gets 403 (DNS rebinding). Only `GET`; `POST`, `PUT` and `DELETE` on it do nothing.
+- **Same CSP as the hosted site** (`build_pages.csp`, as a `<meta>` tag in the page and as a header, plus `frame-ancestors 'none'`), no `unsafe-inline`; `connect-src` names the app's own address. Files are sent with `X-Content-Type-Options: nosniff` and the right type (`.js` as `text/javascript`).
+- **No Twitch routes were added.** The page is on the app's own loopback address, so the app's existing loopback rules apply to it unchanged.
+
+Tests: `app/test_picker_site.py` (traversal cases, every listed file served byte for byte, content types, foreign `Host` refused, Live routes from the served page) and `app/smoke_test.py` against the built exe.
 
 ### Settings server (`app/server.py`)
 
@@ -67,7 +78,7 @@ Everything else, including lookalikes (`https://tjx62.github.io` (the old origin
 | `GET/PUT /chat/config` (loopback pages only) | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits, whether tips count and from what amount) |
 | `GET /chat/recent` (loopback pages only) | Recent chat commands, reward redemptions, bits cheers and tips, with usernames (for tips, the name the tipper typed), what they typed, the bits cheered and the tip amounts |
 
-The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not serve them (verified: 404). No endpoint returns or accepts a Twitch or StreamElements token.
+The Twitch routes are the CLI's; the desktop app serves them too, under the same loopback-only and `Host` rules, and `/picker/` adds none. No endpoint returns or accepts a Twitch or StreamElements token.
 
 **Protects against:** a web page on a normal site (`https://evil.example`) cannot read or change anything through a browser: reads and writes both carry or imply an `Origin` and are refused (`tests/test_twitch_http.py::test_other_sites_are_refused_before_anything_happens`). Preflights from foreign origins get 403. Loopback-only binding keeps other machines out.
 

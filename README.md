@@ -8,9 +8,8 @@ Pick a tunic color, see its true in-game shade and try it on Young & Adult Link 
 
 ## Run
 - **Hosted (easiest):** open <https://tunic-tuner.github.io/tunic-tuner/>. Nothing to install; for Live update you still run the [Tunic Bridge app](app/README.md) and allow the browser's "access other apps on this device" prompt. Safari can't do Live from the hosted page ([browsers](docs/Getting-started.md#browsers-and-the-hosted-picker)).
-- **Windows, local:** double-click `Start.bat`, which opens <http://localhost:8812/index.html>.
-- **Docker, local:** `docker compose up -d`, then open <http://localhost:8812/index.html>.
-- **Python:** `python -m http.server 8813`, then open <http://localhost:8813/index.html>.
+- **No internet, or you prefer local:** run the [Tunic Bridge app](app/README.md) and choose **Open picker** (button on its settings page, or the tray menu). It serves the picker itself from `http://127.0.0.1:8814/picker/index.html?mode=3d`: no Python, no Docker, Live works in every browser.
+- **Developers:** `Start.bat` (Windows, <http://localhost:8812/index.html>), `docker compose up -d` (same address) or `python -m http.server 8813` (<http://localhost:8813/index.html>).
 
 The local options need a local server: the page loads ES modules. More options: [Getting started](docs/Getting-started.md).
 

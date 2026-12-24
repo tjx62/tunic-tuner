@@ -106,11 +106,11 @@ class MainTests(Base):
     def test_tray_open_and_quit(self):
         opened = []
 
-        def make_icon(on_open, on_quit):
-            return mock.Mock(run=lambda: (on_open(), on_quit()))
+        def make_icon(on_open, on_quit, on_picker):
+            return mock.Mock(run=lambda: (on_open(), on_picker(), on_quit()))
         with mock.patch.object(bridge_app.tray, 'make_icon', make_icon):
             self.assertEqual(bridge_app.main([], opener=opened.append), 0)
-        self.assertEqual(opened, [self.url])
+        self.assertEqual(opened, [self.url, self.url + 'picker/index.html?mode=3d'])
 
     def test_no_tray_available(self):
         with mock.patch.object(bridge_app.tray, 'make_icon', side_effect=ImportError('no pystray')):
