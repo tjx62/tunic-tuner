@@ -87,7 +87,8 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 
 5. With a game running: drag the color wheel; the tunic changes in the game (colors apply), and the picker follows colors that chat sets.
 6. A page on **another** origin is refused: without `--allow-origin` for it, `curl -i http://127.0.0.1:8814/status -H "Origin: https://other.example"` answers `403`, and a page on that origin cannot read the bridge.
-7. Reset the permission (lock icon → Site settings → Apps on device) between runs to see the prompt again.
+7. The **Twitch chat** panel (tick Live) does not work from the hosted page, by design: the bridge refuses `/twitch/*` and `/chat/*` to any page that is not on this computer. The panel shows one line instead: it works from the local picker (`Start.bat` or Docker, `http://localhost:8812`). `curl -i http://127.0.0.1:8814/chat/config -H "Origin: https://tjx62.github.io"` answers `403`. The same goes for a wrong `Host` (`-H "Host: evil.example"`).
+8. Reset the permission (lock icon → Site settings → Apps on device) between runs to see the prompt again.
 
 ### 2. Optional: a real Pages deploy
 1. Push this branch, then Actions → **pages** → **Run workflow**, choosing the branch. (One-time: Settings → Pages → Source: GitHub Actions.)
@@ -96,6 +97,7 @@ Players' view of this is in [Getting started](Getting-started.md#browsers-and-th
 4. Remember the deploy is public; run it only when you want the site live.
 
 ## What to check (summary)
+0. The hosted page can change colors and read the game status; the Twitch panel says to use the local picker.
 1. The 3D picker loads at the test address (both models, tint changes).
 2. Live panel: the browser shows the local-access prompt, and after allowing it the bridge connects.
 3. Without the extra origin set on the bridge, the bridge answers 403 `origin not allowed` (the test of the allow-list).

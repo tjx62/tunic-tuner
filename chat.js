@@ -4,6 +4,9 @@
   'use strict';
   var C = window.TunicChat, $ = function (id) { return document.getElementById(id); };
   var on = $('liveOn'), urlEl = $('liveUrl'), box = $('chat'), form = $('chatForm'), enabled = $('chatEnabled');
+  var LOCAL_PICKER = 'http://localhost:8812';
+  /* The bridge answers /twitch/* and /chat/* only to pages from this computer (localhost, 127.0.0.1, [::1]) */
+  var HOSTED = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var POLL_MS = 2000, run = 0, timer = null;
   C.REPLY_KINDS.forEach(function (k) {
     var label = document.createElement('label'), box = document.createElement('input');
@@ -212,6 +215,11 @@
     showError('');
     box.hidden = !on.checked;
     paintStatus('ok', null);
+    if (HOSTED) {   /* no calls to the Twitch routes from here: the bridge would refuse them */
+      $('chatState').textContent = 'The Twitch panel works from the local picker (Start.bat or Docker): open ' + LOCAL_PICKER + '.';
+      $('chatState').className = '';
+      return;
+    }
     if (on.checked) poll(run);
   }
 

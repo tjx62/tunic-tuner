@@ -61,7 +61,8 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
     link = link or BrowserLink(log)
     updates = updates or UpdateChecker()
 
-    class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch, extra_origins=extra_origins)):
+    class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch, extra_origins=extra_origins,
+                                         audit=lambda line: log.add(line))):
         def _reply(self, code, body, kind='application/json'):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
