@@ -51,6 +51,29 @@ class BuildAndCheck(unittest.TestCase):
         finally:
             shutil.rmtree(out)
 
+    def test_every_built_page_has_the_csp(self):
+        out = tempfile.mkdtemp()
+        try:
+            self.assertEqual(build_pages.main(['--out', out]), 0)
+            html = open(os.path.join(out, 'index.html'), encoding='utf-8').read()
+            self.assertEqual(build_pages.check_security_meta(html), [])
+            self.assertIn('connect-src \'self\' blob: http://127.0.0.1:8814 http://localhost:8814;', html)
+            self.assertNotIn('unsafe-inline', html)
+            self.assertNotIn('frame-ancestors', html)
+            self.assertLess(html.index('Content-Security-Policy'), html.index('<script'))
+            # a page without it fails the check
+            with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
+                f.write(html.replace('http-equiv="Content-Security-Policy"', 'http-equiv="x"'))
+            self.assertTrue(any('Content-Security-Policy' in p for p in build_pages.check(out)[2]))
+            with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
+                f.write(html.replace('</body>', '<script>alert(1)</script></body>'))
+            self.assertTrue(any('inline <script>' in p for p in build_pages.check(out)[2]))
+        finally:
+            shutil.rmtree(out)
+
+    def test_extra_bridge_port(self):
+        self.assertIn('http://localhost:9999', build_pages.csp((8814, 9999)))
+
     def test_check_fails_on_cdn_missing_file_and_size(self):
         out = tempfile.mkdtemp()
         try:

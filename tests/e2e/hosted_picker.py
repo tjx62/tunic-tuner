@@ -76,7 +76,9 @@ class HostedPicker(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         cls.tmp = tmp.name
         site = os.path.join(cls.tmp, 'site')
-        if build_pages.main(['--out', site]) != 0:
+        # the page's CSP only allows the bridge's port: tell the build which one the tests use
+        cls.bridge_port = free_port()
+        if build_pages.main(['--out', site, '--bridge-port', str(cls.bridge_port)]) != 0:
             raise RuntimeError('tools/build_pages.py failed')
         cert, key = serve_https.make_cert(PAGE_NAME, os.path.join(cls.tmp, 'cert'))
         http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
@@ -103,7 +105,7 @@ class HostedPicker(unittest.TestCase):
         ra.start()
         self.addCleanup(ra.s.close)
         self.retroarch = ra
-        http_port, sail_port = free_port(), free_port()
+        http_port, sail_port = self.bridge_port, free_port()
         self.bridge = 'http://127.0.0.1:%d' % http_port
         log_path = os.path.join(self.tmp, 'bridge-%d.log' % http_port)
         log = open(log_path, 'w')
@@ -148,6 +150,7 @@ class HostedPicker(unittest.TestCase):
         context.set_default_timeout(TIMEOUT)
         context.add_init_script('localStorage.setItem("tunicBridge", %s)' % json.dumps(self.bridge))
         errors, urls = [], []
+        self.violations = violations = []
         context.on('request', lambda r: urls.append(r.url))
         page = context.new_page()
 
@@ -156,6 +159,9 @@ class HostedPicker(unittest.TestCase):
             if msg.type == 'error' and not msg.location.get('url', '').endswith('/favicon.ico'):
                 errors.append(msg.text)
         page.on('console', console)
+        # a blocked load is reported as a console error ("Refused to ...") and as a securitypolicyviolation event
+        page.add_init_script('document.addEventListener("securitypolicyviolation", e => console.warn("CSPVIOLATION " + e.violatedDirective + " " + e.blockedURI))')
+        page.on('console', lambda m: violations.append(m.text) if 'CSPVIOLATION' in m.text or 'Content Security Policy' in m.text else None)
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(origin + '/index.html?mode=3d')
         expect(page.locator('#mstatus')).to_contain_text('real OoT models loaded', timeout=60000)
@@ -168,6 +174,25 @@ class HostedPicker(unittest.TestCase):
         allowed = {PAGE_NAME, OTHER_NAME, '127.0.0.1'}
         outside = [u for u in urls if urlsplit(u).scheme not in ('data', 'blob') and urlsplit(u).hostname not in allowed]
         self.assertEqual(outside, [], 'the page asked a host that is not this computer')
+
+    def test_page_carries_the_csp_and_nothing_breaks_it(self):
+        page, errors, urls = self.open_picker(self.origin, grant=True)
+        meta = page.locator('meta[http-equiv="Content-Security-Policy"]')
+        self.assertEqual(meta.count(), 1)
+        csp = meta.get_attribute('content')
+        self.assertIn("script-src 'self';", csp)
+        self.assertNotIn('unsafe-inline', csp)
+        self.assertNotIn('frame-ancestors', csp)
+        self.assertIn('http://127.0.0.1:%d' % self.bridge_port, csp)
+        self.assertEqual(page.locator('meta[name="referrer"]').get_attribute('content'), 'no-referrer')
+        # Live talks to the bridge (status, colors, chat polling) under that policy
+        page.locator('#liveOn').check()
+        expect(page.locator('#liveStatus')).to_have_text('Connected to Ship of Harkinian')
+        page.locator('#hex').fill('2244cc')
+        wait_for(lambda: self.get('/state')[1]['colors'].get('kokiri') == '#2244cc', 'the color in GET /state')
+        page.wait_for_timeout(2500)   # a chat poll or two
+        self.assertEqual(self.violations, [], 'the page broke its own Content-Security-Policy')
+        self.assertEqual(errors, [])
 
     def test_picker_loads(self):
         page, errors, urls = self.open_picker(self.origin, grant=True)

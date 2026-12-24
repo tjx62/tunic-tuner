@@ -4,7 +4,7 @@
 
 Copies only the files the page loads, then fails (exit 1) if
   * the page loads anything from a remote URL (CDN script, font, image, import...);
-  * a loaded file is missing, or an absolute path ("/x.js") would break under /tunic-tuner/;
+  * a loaded file is missing, a page lacks the CSP/referrer meta or has an inline script, or an absolute path ("/x.js") would break under /tunic-tuner/;
   * a file or the whole site is over the size limits.
 Links to other pages (<a href>) and the local bridge (127.0.0.1 / localhost) are fine.
 Standard library only; runs the same on WSL, Windows and CI.
@@ -19,11 +19,39 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # What index.html loads. The .glb models are embedded in app3d.js (CHILD_GLB_B64 etc.),
 # so the object_link_*.glb files are not needed by the page and are not published.
-FILES = ['index.html', 'app3d.js', 'chat.js', 'chat_logic.js', 'cosmetics.js']
+FILES = ['index.html', 'picker.css', 'picker.js', 'export_ui.js', 'live_ui.js', 'apply_ui.js',
+         'app3d.js', 'chat.js', 'chat_logic.js', 'cosmetics.js']
 DIRS = ['vendor']
 
 MAX_FILE = 20 * 1024 * 1024    # app3d.js is ~13 MiB because it embeds the models
 MAX_TOTAL = 40 * 1024 * 1024   # Pages itself allows far more; this catches accidents
+
+# Pages cannot send headers, so every built page gets these as <meta> tags (docker/security-headers.conf is the
+# header version for the container; frame-ancestors is left out because a meta tag ignores it).
+# No 'unsafe-inline' anywhere: the page has no inline script or style. The picker talks to the Tunic Bridge
+# (default port 8814, see app/settings.py) on this computer; --bridge-port adds a port for tests.
+BRIDGE_PORTS = (8814,)
+
+
+def csp(bridge_ports=BRIDGE_PORTS):
+    bridges = ' '.join('http://%s:%d' % (h, p) for p in bridge_ports for h in ('127.0.0.1', 'localhost'))
+    return ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+            "font-src 'self' data:; connect-src 'self' blob: %s; worker-src 'self' blob:; object-src 'none'; "
+            "base-uri 'self'; form-action 'self'" % bridges)
+
+
+def security_meta(bridge_ports=BRIDGE_PORTS):
+    return ('<meta http-equiv="Content-Security-Policy" content="%s">\n'
+            '<meta name="referrer" content="no-referrer">\n' % csp(bridge_ports))
+
+
+def add_security_meta(html, bridge_ports=BRIDGE_PORTS):
+    """Insert the tags first in <head>, before anything that loads."""
+    new, n = re.subn(r'(<head\b[^>]*>\s*)', lambda m: m.group(1) + security_meta(bridge_ports), html, count=1, flags=re.I)
+    if n != 1:
+        raise ValueError('page has no <head>')
+    return new
+
 
 TEXT_EXT = ('.html', '.js', '.mjs', '.css')
 LOCAL_HOST = re.compile(r'^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)')
@@ -44,7 +72,7 @@ def fmt(n):
     return '%.1f MiB' % (n / 1048576) if n >= 1048576 else '%.1f KiB' % (n / 1024)
 
 
-def copy_site(out, root=ROOT):
+def copy_site(out, root=ROOT, bridge_ports=BRIDGE_PORTS):
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
@@ -52,6 +80,11 @@ def copy_site(out, root=ROOT):
         shutil.copy2(os.path.join(root, f), os.path.join(out, f))
     for d in DIRS:
         shutil.copytree(os.path.join(root, d), os.path.join(out, d))
+    for p, rel in site_files(out):
+        if rel.endswith('.html'):
+            text = open(p, encoding='utf-8').read()
+            with open(p, 'w', encoding='utf-8', newline='') as f:
+                f.write(add_security_meta(text, bridge_ports))
     # No Jekyll processing: serve files as they are.
     open(os.path.join(out, '.nojekyll'), 'w').close()
 
@@ -100,6 +133,26 @@ def check_local_refs(out):
     return problems
 
 
+def check_security_meta(html):
+    """What a built page must carry: the CSP meta (no 'unsafe-inline', no frame-ancestors) and the referrer meta."""
+    problems = []
+    m = re.search(r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"', html, re.I)
+    if not m:
+        problems.append('no Content-Security-Policy meta tag')
+    else:
+        if 'unsafe-inline' in m.group(1) or 'unsafe-eval' in m.group(1):
+            problems.append("the CSP allows 'unsafe-inline' or 'unsafe-eval'")
+        if "script-src 'self'" not in m.group(1) or "object-src 'none'" not in m.group(1):
+            problems.append("the CSP lacks script-src 'self' or object-src 'none'")
+        if 'frame-ancestors' in m.group(1):
+            problems.append('the CSP has frame-ancestors, which a meta tag ignores')
+    if not re.search(r'<meta\s+name="referrer"\s+content="no-referrer"', html, re.I):
+        problems.append('no referrer meta tag')
+    if re.search(r'<script\b(?![^>]*\bsrc=)[^>]*>\s*\S', html, re.I):
+        problems.append('an inline <script> (the CSP would block it)')
+    return problems
+
+
 def check(out):
     problems = []
     total = 0
@@ -115,6 +168,7 @@ def check(out):
             for kind, url in find_remote(text):
                 problems.append('%s loads a remote URL (%s): %s' % (rel, kind, url))
             if rel.endswith('.html'):
+                problems += ['%s: %s' % (rel, m) for m in check_security_meta(text)]
                 for a in find_absolute(text):
                     problems.append('%s uses the absolute path %s (breaks under /tunic-tuner/)' % (rel, a))
     if total > MAX_TOTAL:
@@ -125,10 +179,12 @@ def check(out):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--bridge-port', type=int, action='append', default=None,
+                    help='extra bridge port for connect-src (tests); default only %d' % BRIDGE_PORTS[0])
     ap.add_argument('--out', default=os.path.join(ROOT, '_site'), help='output folder (default _site)')
     args = ap.parse_args(argv)
     out = os.path.abspath(args.out)
-    copy_site(out)
+    copy_site(out, bridge_ports=BRIDGE_PORTS + tuple(args.bridge_port or ()))
     rows, total, problems = check(out)
     print('Built %s' % out)
     for rel, size in sorted(rows, key=lambda r: -r[1])[:12]:

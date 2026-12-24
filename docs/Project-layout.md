@@ -1,6 +1,6 @@
 # Project layout
 
-- `index.html` — picker UI, presets, quantization chips, mode toggle
+- `index.html` — picker page markup; its code and styles are in `picker.js` / `export_ui.js` / `live_ui.js` / `apply_ui.js` / `picker.css` (no inline script or style: the Pages CSP forbids it)
 - `chat_logic.js` / `chat.js` — the Twitch chat panel: tested pure helpers, and the page code that talks to the bridge
 - `app3d.js` — three.js viewer module: loads the embedded GLBs, orbits, recolors only the `TUNIC_MATS` tunic + hat materials live
 - `object_link_child.glb` / `object_link_boy.glb` — baked static meshes with original textures embedded (mirrored inside app3d.js as base64)
