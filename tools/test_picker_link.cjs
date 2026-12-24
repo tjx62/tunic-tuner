@@ -1,8 +1,8 @@
 // node tools/test_picker_link.cjs  — the picker's live panel: the app download link, and the Azahar, Project64 and RetroArch targets.
-// Runs index.html's own "Live update" script against a fake page and a fake fetch.
+// Runs live_ui.js (the page's "Live update" script) against a fake page and a fake fetch.
 const assert = require('assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const html = ['index.html', 'apply_ui.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');   // markup + the code moved out of it
 const script = fs.readFileSync(path.join(__dirname, '..', 'live_ui.js'), 'utf8');   // moved out of index.html (CSP: no inline script)
 assert.ok(script, 'live update script');
 
