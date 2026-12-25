@@ -71,6 +71,8 @@ Not testable: Safari blocks `http://127.0.0.1` from an https page as mixed conte
 ## Test checklist (maintainer)
 The [automated test](#automated-browser-test) covers the Chromium side of this except the prompt itself.
 
+To test a self-hosted picker address: in the Bridge app's settings, set **Picker address** to the test site (for example `https://tunic.test:8443/index.html`), save, and open it with **Open picker**; Live must work with no restart, and `curl -i http://127.0.0.1:8814/chat/config -H "Origin: https://tunic.test:8443"` must still answer `403`. **Use the hosted picker** puts the default back, and the test origin gets `403` again.
+
 Players' view of this is in [Getting started](Getting-started.md#browsers-and-the-hosted-picker); this is how to verify it.
 
 ### 1. Local simulated-public test (each browser)

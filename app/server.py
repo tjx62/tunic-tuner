@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 import bridge
 from bridge.services import build_services
-from app import picker_site, settings
+from app import settings
 from app.logbuffer import LogBuffer
 from app.update import UpdateChecker
 
@@ -48,7 +48,6 @@ class BrowserLink:
 
 
 TOKEN_ROUTE = '/streamelements/token'
-SETTINGS_HEADER = 'X-Tunic-Settings'     # sent by the settings page's own requests (app/ui/page.js)
 
 
 def make_app_handler(core, path, active, log=None, link=None, auto=None, updates=None, twitch=None, tip_store=None,
@@ -58,13 +57,15 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
     `auto` is an app.autostart object (None: not supported here). `tip_store` is the StreamElements TipTokenStore:
     POST/DELETE /streamelements/token save and delete the token (app's own page only); nothing ever returns it."""
     lock = threading.Lock()
-    site = picker_site.build_table()
     log = log or LogBuffer()
     link = link or BrowserLink(log)
     updates = updates or UpdateChecker()
+    # the one extra origin the saved Picker address asks for; read per request, replaced when the setting is saved
+    picker_origin = [settings.picker_origin(settings.load(path)['picker_url'])]
 
     class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch, extra_origins=extra_origins,
-                                         audit=lambda line: log.add(line))):
+                                         audit=lambda line: log.add(line),
+                                         live_origins=lambda: (picker_origin[0],) if picker_origin[0] else ())):
         def _reply(self, code, body, kind='application/json'):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
@@ -88,48 +89,15 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
             port = self.server.server_address[1]
             return self.headers.get('Host') in ['%s:%d' % (n, port) for n in LOCAL_NAMES] + (list(LOCAL_NAMES) if port == 80 else [])
 
-        def _picker_file(self, route):
-            """GET /picker/...: a file from the fixed table, read-only. Only for a page addressed as this computer
-            (the Host check stops DNS rebinding); everything else is a plain 404."""
-            if not self._local_host():
-                return self._reply(403, {'error': 'not allowed'})
-            found = picker_site.lookup(site, route)
-            if found is None:
-                return self._reply(404, {'error': 'not found'})
-            try:
-                body = found.read_bytes()
-            except OSError:
-                return self._reply(404, {'error': 'not found'})
-            kind = picker_site.content_type(found)
-            port = self.server.server_address[1]
-            if found.suffix == '.html':
-                body = picker_site.page(body.decode('utf-8'), port).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', kind)
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-cache')
-            self.send_header('Content-Security-Policy', picker_site.csp(port))
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('X-Frame-Options', 'DENY')
-            self.end_headers()
-            self.wfile.write(body)
-
         def _state(self, saved):
             return {'settings': saved, 'defaults': settings.DEFAULTS,
                     'autostart': {'supported': auto is not None, 'label': getattr(auto, 'label', None)},
                     'restart_required': any(saved[k] != active[k] for k in RESTART_KEYS)}
 
         def _note_picker(self):
-            """Remember the page that calls the picker routes. The app's own settings page also calls /status, and says
-            so with SETTINGS_HEADER. The picker the app serves is on the app's own origin: its same-origin GET carries
-            no Origin, so a browser's Sec-Fetch-Site: same-origin stands in for it."""
-            if urlparse(self.path).path not in PICKER_ROUTES or self.headers.get(SETTINGS_HEADER):
-                return
             origin = self.headers.get('Origin')
-            own = 'http://%s' % self.headers.get('Host')
-            if origin is None and self.headers.get('Sec-Fetch-Site') == 'same-origin' and self._local_host():
-                origin = own
-            if origin and (origin == own and self._local_host() or (not self._own_request() and self.origin_ok(origin))):
+            if (origin and urlparse(self.path).path in PICKER_ROUTES and not self._own_request()
+                    and self.origin_ok(origin)):
                 link.seen(origin)
 
         def _autostart(self, on):
@@ -148,8 +116,6 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
         def do_GET(self):
             self._note_picker()
             route = urlparse(self.path).path
-            if route.startswith(picker_site.PREFIX):
-                return self._picker_file(route)
             if route not in FILES and route not in ('/settings', '/log', '/update'):
                 if route.startswith(TWITCH_ROUTES) and not self._local_host():     # DNS rebinding
                     return self._reply(403, {'error': 'not allowed'})
@@ -264,6 +230,10 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                         except OSError:
                             pass
                     return self._reply(500, {'error': 'could not save: %s' % e})
+                if 'picker_url' in data:
+                    picker_origin[0] = settings.picker_origin(saved['picker_url'])      # live, no restart
+                    if saved['picker_url'] != before['picker_url']:
+                        log.add('Bridge: accepting the picker origin %s' % (picker_origin[0] or 'of this computer only'))
                 changed = ['%s = %s' % (k, saved[k]) for k in data if saved[k] != before[k]]
                 if changed:
                     log.add('Settings saved: %s' % ', '.join(changed))

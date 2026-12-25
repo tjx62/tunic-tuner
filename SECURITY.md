@@ -11,24 +11,13 @@ Tunic Tuner has no cloud service. Everything that listens is on your own machine
 | Listener | Default address | Code |
 |---|---|---|
 | Bridge HTTP API (`tools/live_bridge.py`) | `127.0.0.1:8814` (`--bind` can change it) | `tools/live_bridge.py:67`, `bridge/http_api.py` |
-| Desktop app (`app/`): the same API plus a settings page and the read-only picker under `/picker/` | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
+| Desktop app (`app/`): the same API plus a settings page | `127.0.0.1:8814` (loopback only, fixed) | `app/server.py:12`, `:215` |
 | Sail (Ship of Harkinian connects here) | `127.0.0.1:43384` TCP | `bridge/outputs.py`, `class Sail` |
 | Project64 script connects here (the bridge only sends it colours) | `127.0.0.1:8815` TCP | `bridge/outputs.py`, `class Pj64` |
 | RetroArch network commands (the bridge is the client) | `127.0.0.1:55355` UDP | `bridge/outputs.py`, `class RetroArch` |
 | Azahar RPC server (the bridge is the client) | Azahar itself listens on **all interfaces**, UDP `45987`, no password; off by default | `bridge/outputs.py`, `class Azahar` |
 
 Docker's `8812` only serves the static page. It holds no secret and has no write API.
-
-### Picker files served by the app (`/picker/`, `app/picker_site.py`)
-
-So that a player with only the app can open the picker offline, `GET /picker/...` serves the picker's static files, read-only: the files in `tools/build_pages.py` (`FILES`, `DIRS`: `index.html`, the picker's `.js` and `.css`, `vendor/`). The `.glb` models are inside `app3d.js`, so no model file is served. These are public files, the same ones the hosted site has; no setting, token or log is among them.
-
-- **Fixed table, no file paths.** The files are listed once at start (from the repo, or from the exe's bundle). A request is looked up in that table by exact name after one URL-decode; it is never joined to a directory. So `..`, `%2e%2e`, `%2f`, an absolute path, a backslash, a NUL, a double-encoded name, a directory (`/picker/vendor/`) and any file not in the list (`README.md`, `app/server.py`, `.git/config`, the `.glb` files) get 404.
-- **Same `Host` check as the settings page:** a request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` gets 403 (DNS rebinding). Only `GET`; `POST`, `PUT` and `DELETE` on it do nothing.
-- **Same CSP as the hosted site** (`build_pages.csp`, as a `<meta>` tag in the page and as a header, plus `frame-ancestors 'none'`), no `unsafe-inline`; `connect-src` names the app's own address. Files are sent with `X-Content-Type-Options: nosniff` and the right type (`.js` as `text/javascript`).
-- **No Twitch routes were added.** The page is on the app's own loopback address, so the app's existing loopback rules apply to it unchanged.
-
-Tests: `app/test_picker_site.py` (traversal cases, every listed file served byte for byte, content types, foreign `Host` refused, Live routes from the served page) and `app/smoke_test.py` against the built exe.
 
 ### Settings server (`app/server.py`)
 
@@ -55,7 +44,8 @@ Players may open the picker from GitHub Pages and use Live against the bridge on
 
 - the loopback origins above;
 - `https://tunic-tuner.github.io` (`HOSTED_ORIGIN`), always, for colours only (see below);
-- extra origins from `--allow-origin ORIGIN` (repeatable, on `tools/live_bridge.py` and the app) or `TUNIC_BRIDGE_ORIGINS` (comma separated), for testing. They must be `https://host[:port]` (or loopback); a wildcard, path, or `http://` on a non-loopback host is refused at start-up. They are not a saved setting, so no page can widen the list.
+- extra origins from `--allow-origin ORIGIN` (repeatable, on `tools/live_bridge.py` and the app) or `TUNIC_BRIDGE_ORIGINS` (comma separated), for testing. They must be `https://host[:port]` (or loopback); a wildcard, path, or `http://` on a non-loopback host is refused at start-up. They are not a saved setting.
+- **the app's Picker address** (Bridge app only): the one saved setting that widens the list. The origin (scheme + host + port, no path) of the saved address is accepted, so a self-hosted picker on your own https site can reach the bridge. Rules: only **one** extra origin at a time (a new address replaces the old one; the address can be reset to the hosted picker); `https://` only, or `http://` on `localhost`, `127.0.0.1` or `[::1]` (those need nothing new, they are always allowed); no user name or password, no whitespace, control characters or backslashes, at most 300 characters. It applies at once when saved, with no restart, and it only reaches `/status`, `/state`, `/colors` and `/restore`: **`/twitch/*` and `/chat/*` stay loopback-only** for it, like for every other extra origin. **Only the app's own settings page can change it:** `POST /settings` needs the app's own `Host` and its exact own `Origin` (or none), so the hosted origin, the Picker address itself, another localhost port and any foreign page get 403 (`app/test_server.py`, `test_only_the_apps_own_page_can_change_the_picker_address` and `test_picker_origin_applies_at_once_and_only_to_colour_routes`). A local process (no browser) can still edit `settings.json`; that is the same trust boundary as your other files. Pick an address whose site you control: like `HOSTED_ORIGIN`, whoever can publish there can change your colours and read the game status.
 
 Everything else, including lookalikes (`https://tjx62.github.io` (the old origin), `https://tunic-tuner.github.io.evil.com`, `http://tunic-tuner.github.io`, `https://evil.github.io`, `Origin: null`), gets 403 on every route and on `OPTIONS` (`tests/test_hosted_origin.py`). Preflights from allowed origins also carry `Access-Control-Allow-Private-Network: true`.
 
@@ -78,7 +68,7 @@ Everything else, including lookalikes (`https://tjx62.github.io` (the old origin
 | `GET/PUT /chat/config` (loopback pages only) | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits, whether tips count and from what amount) |
 | `GET /chat/recent` (loopback pages only) | Recent chat commands, reward redemptions, bits cheers and tips, with usernames (for tips, the name the tipper typed), what they typed, the bits cheered and the tip amounts |
 
-The Twitch routes are the CLI's; the desktop app serves them too, under the same loopback-only and `Host` rules, and `/picker/` adds none. No endpoint returns or accepts a Twitch or StreamElements token.
+The Twitch routes are the CLI's; the desktop app serves them too, under the same loopback-only and `Host` rules. No endpoint returns or accepts a Twitch or StreamElements token.
 
 **Protects against:** a web page on a normal site (`https://evil.example`) cannot read or change anything through a browser: reads and writes both carry or imply an `Origin` and are refused (`tests/test_twitch_http.py::test_other_sites_are_refused_before_anything_happens`). Preflights from foreign origins get 403. Loopback-only binding keeps other machines out.
 

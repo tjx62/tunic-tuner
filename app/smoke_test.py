@@ -107,31 +107,16 @@ def check_twitch_status(body):
     return data
 
 
-def check_picker(url):
-    """The picker the app serves: the page, and two .js files (app3d.js carries the .glb models inside, base64, so
-    no .glb file is served), each with the right content type and the CSP; and traversal attempts refused.
-    Returns a one-line summary."""
-    def fetch(route):
-        try:
-            with _open(url + route, timeout=15) as r:
-                return r.status, r.headers, r.read()
-        except urllib.error.HTTPError as e:
-            return e.code, e.headers, b''
-    code, h, body = fetch('picker/index.html?mode=3d')
-    if code != 200 or not h.get('Content-Type', '').startswith('text/html') or b'Content-Security-Policy' not in body:
-        raise SmokeError('/picker/index.html is not the picker page with a CSP: %s %s' % (code, h.get('Content-Type')))
-    if 'connect-src' not in (h.get('Content-Security-Policy') or ''):
-        raise SmokeError('/picker/ has no CSP header')
-    code, h, js = fetch('picker/app3d.js')
-    if code != 200 or not h.get('Content-Type', '').startswith('text/javascript') or b'GLB_B64' not in js:
-        raise SmokeError('/picker/app3d.js (the .js with the embedded .glb models) is wrong: %s %s' % (code, h.get('Content-Type')))
-    code, h, _ = fetch('picker/vendor/addons/loaders/GLTFLoader.js')
-    if code != 200 or not h.get('Content-Type', '').startswith('text/javascript'):
-        raise SmokeError('/picker/vendor/... is not served as JavaScript: %s %s' % (code, h.get('Content-Type')))
-    for bad in ('picker/../README.md', 'picker/%2e%2e/README.md', 'picker/..%5cREADME.md', 'picker/object_link_child.glb', 'picker/vendor/'):
-        if fetch(bad)[0] != 404:
-            raise SmokeError('GET /%s was not refused' % bad)
-    return 'picker page %d bytes, app3d.js %d bytes' % (len(body), len(js))
+def check_picker_setting(body):
+    """The app carries no picker of its own: its Picker address is the hosted one until the user changes it."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise SmokeError('/settings is not JSON: %r' % body[:200])
+    got = data.get('settings', {}).get('picker_url') if isinstance(data, dict) else None
+    if got != settings.HOSTED_PICKER_URL:
+        raise SmokeError('Picker address is %r, not the hosted picker' % (got,))
+    return got
 
 
 def kill_tree(proc):
@@ -166,12 +151,19 @@ def run(command, tray=False, timeout=60, settle=3):
             if b'<html' not in page.lower():
                 raise SmokeError('GET / is not the settings page: %r' % page[:200])
             print('GET %s -> settings page, %d bytes' % (url, len(page)))
-            print('GET %spicker/... -> %s' % (url, check_picker(url)))
             pj64 = settings.load(folder / 'settings.json')['pj64_port']
             check_pj64(pj64)
             print('Project64 port %d accepts connections' % pj64)
             twitch = check_twitch_status(get(url + 'twitch/status'))
             print('GET %stwitch/status -> signed_in %s, connected %s' % (url, twitch['signed_in'], twitch['connected']))
+            print('Picker address: %s' % check_picker_setting(get(url + 'settings')))
+            try:
+                get(url + 'picker/')
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise SmokeError('GET /picker/ answered %s, expected 404 (the app has no bundled picker)' % e.code)
+            else:
+                raise SmokeError('GET /picker/ answered: the app must not carry its own picker')
             if tray:        # a tray that cannot start ends the app right after the server is up
                 time.sleep(settle)
                 if proc.poll() is not None:

@@ -10,7 +10,7 @@ def _image():
     return img
 
 
-def make_icon(on_open, on_quit, on_picker=None):
+def make_icon(on_open, on_quit, on_picker=lambda: None):
     """A pystray Icon; run() blocks until stop()."""
     import pystray
 
@@ -18,8 +18,7 @@ def make_icon(on_open, on_quit, on_picker=None):
         on_quit()
         icon.stop()
 
-    items = [pystray.MenuItem('Open', lambda icon, item: on_open(), default=True)]
-    if on_picker:
-        items.append(pystray.MenuItem('Open picker', lambda icon, item: on_picker()))
-    menu = pystray.Menu(*items, pystray.MenuItem('Quit', quit_))
+    menu = pystray.Menu(pystray.MenuItem('Open', lambda icon, item: on_open(), default=True),
+                        pystray.MenuItem('Open picker', lambda icon, item: on_picker()),
+                        pystray.MenuItem('Quit', quit_))
     return pystray.Icon('TunicBridge', _image(), 'Tunic Bridge', menu)

@@ -107,10 +107,28 @@ class MainTests(Base):
         opened = []
 
         def make_icon(on_open, on_quit, on_picker):
-            return mock.Mock(run=lambda: (on_open(), on_picker(), on_quit()))
+            return mock.Mock(run=lambda: (on_open(), on_quit()))
         with mock.patch.object(bridge_app.tray, 'make_icon', make_icon):
             self.assertEqual(bridge_app.main([], opener=opened.append), 0)
-        self.assertEqual(opened, [self.url, self.url + 'picker/index.html?mode=3d'])
+        self.assertEqual(opened, [self.url])
+
+    def test_open_picker_opens_the_saved_address(self):
+        opened = []
+        bridge_app.open_picker(opened.append, self.path)
+        self.assertEqual(opened, [settings.HOSTED_PICKER_URL])
+        settings.save(dict(self.config, picker_url='http://localhost:8813/index.html?mode=3d'), self.path)
+        bridge_app.open_picker(opened.append, self.path)
+        self.assertEqual(opened[-1], 'http://localhost:8813/index.html?mode=3d')
+
+    def test_tray_open_picker_item(self):
+        opened = []
+        settings.save(dict(self.config, picker_url='https://me.example/p'), self.path)
+
+        def make_icon(on_open, on_quit, on_picker):
+            return mock.Mock(run=lambda: (on_picker(), on_quit()))
+        with mock.patch.object(bridge_app.tray, 'make_icon', make_icon):
+            self.assertEqual(bridge_app.main([], opener=opened.append), 0)
+        self.assertEqual(opened, ['https://me.example/p'])
 
     def test_no_tray_available(self):
         with mock.patch.object(bridge_app.tray, 'make_icon', side_effect=ImportError('no pystray')):

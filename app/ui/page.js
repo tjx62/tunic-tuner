@@ -4,14 +4,13 @@
   var U = window.BridgeUI;
   var $ = function (id) { return document.getElementById(id); };
   var api = U.makeApi(function (url, options) {
-    // the header tells the app this is its own page, not the picker, calling /status
-    var headers = Object.assign({ 'X-Tunic-Settings': '1' }, options && options.headers);
-    return fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, options, { headers: headers }));
+    return fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, options));
   });
   var FIELDS = ['sail_port', 'retroarch', 'azahar', 'pj64_port', 'bind'];
   var TW_FIELDS = ['twitch_channel', 'twitch_client_id'];
   var CHAT_IDS = ['prefix', 'user_cooldown', 'global_cooldown', 'max_per_minute', 'bits_min', 'tips_min'];
   var CHAT_BOXES = ['enabled', 'mods_only', 'redemptions_enabled', 'bits_enabled', 'tips_enabled', 'hype_train_enabled', 'hype_train_rainbow'];
+  var HOSTED_PICKER = 'https://tunic-tuner.github.io/tunic-tuner/index.html?mode=3d';   // = app/settings.py
   var chatCurrent = null, twStatus, twBusy = false;
   var target = null, lastStatus, loaded = false;
 
@@ -62,6 +61,10 @@
     TW_FIELDS.forEach(function (k) { $(k).value = state.settings[k]; });
     $('twitch_connect_on_start').checked = state.settings.twitch_connect_on_start;
     $('twSave').disabled = false;
+    $('picker_url').value = state.settings.picker_url;
+    $('pickerSave').disabled = $('pickerReset').disabled = false;
+    $('openPicker').href = state.settings.picker_url;      // the server only saves https:// or localhost addresses
+    $('openPicker').hidden = false;
     showBind();
     setTarget(state.settings.game_target);
     var auto = state.autostart;
@@ -76,6 +79,25 @@
     $('bindWarning').hidden = !w;
   }
   $('bind').addEventListener('input', showBind);
+
+  /* Picker address */
+  function pickerSave(url, done) {
+    $('pickerMessage').classList.remove('bad');
+    $('pickerMessage').textContent = 'Saving…';
+    $('picker_urlError').textContent = '';
+    api.save({ picker_url: url }).then(function (state) { loadSettings(state); $('pickerMessage').textContent = 'Saved.'; },
+      function (e) {
+        $('pickerMessage').classList.add('bad');
+        $('pickerMessage').textContent = 'Not saved.';
+        $('picker_urlError').textContent = (e.fields && e.fields.picker_url) || e.message;
+      });
+  }
+  $('pickerForm').addEventListener('input', function () { $('pickerMessage').textContent = ''; });
+  $('pickerForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    pickerSave($('picker_url').value.trim());
+  });
+  $('pickerReset').addEventListener('click', function () { pickerSave(HOSTED_PICKER); });
 
   /* Twitch section */
   function twMessage(text, bad) {
