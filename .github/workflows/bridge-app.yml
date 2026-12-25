@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, built: TunicBridge.exe, asset: TunicBridge.exe }
-          - { os: ubuntu-latest, built: TunicBridge, asset: TunicBridge-linux-x86_64 }
+          - { os: windows-latest, asset: TunicBridge-windows.zip }
+          - { os: ubuntu-latest, asset: TunicBridge-linux-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -28,6 +28,18 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         run: python -m pip install -r app/requirements.txt
+      - name: Build the PyInstaller bootloader from source (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # The prebuilt bootloader is the same file in thousands of other exes, some of them malware, and scanners
+          # score on it. Compile our own with the runner's MSVC, the same pinned version as app/requirements.txt.
+          VERSION=$(sed -n 's/^pyinstaller==\([0-9.]*\).*/\1/p' app/requirements.txt)
+          test -n "$VERSION"
+          export PYINSTALLER_COMPILE_BOOTLOADER=1
+          python -m pip install -v --force-reinstall --no-deps --no-binary pyinstaller "pyinstaller==$VERSION" 2>&1 | tee pyinstaller-install.log | grep -iE "bootloader|Successfully installed pyinstaller" || true
+          grep -q "Trying to compile the bootloader" pyinstaller-install.log || { echo "::error::the bootloader was not compiled"; exit 1; }
+          python app/check_bootloader.py
       - name: Unit tests
         run: python -m unittest discover -v -s . -p "test_*.py"
       - name: Cosmetics tests
@@ -43,19 +55,36 @@ jobs:
       - name: Build
         run: python -m PyInstaller app/bridge_app.spec
       - name: Smoke test (headless)
-        run: python app/smoke_test.py dist/${{ matrix.built }}
+        if: runner.os == 'Linux'
+        run: python app/smoke_test.py dist/TunicBridge
+      - name: Zip the folder (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\TunicBridge -DestinationPath dist\TunicBridge-windows.zip
+          # what the player gets: unzip it somewhere else and test that
+          Expand-Archive dist\TunicBridge-windows.zip -DestinationPath unzipped
+          "Zip contents:"
+          Get-ChildItem unzipped\TunicBridge | Select-Object Name, Length | Format-Table | Out-String
+          "Files in _internal: " + (Get-ChildItem unzipped\TunicBridge\_internal -Recurse -File).Count
+          "Zip size: " + (Get-Item dist\TunicBridge-windows.zip).Length
+          (Get-Item unzipped\TunicBridge\TunicBridge.exe).VersionInfo | Format-List FileName, ProductName, FileDescription, CompanyName, LegalCopyright, OriginalFilename, FileVersion, ProductVersion
+          python -c "from app.version import VERSION as v; print('app/version.py:', v)"
+      - name: Smoke test (headless, unzipped folder, Windows)
+        if: runner.os == 'Windows'
+        run: python app/smoke_test.py unzipped/TunicBridge
       - name: Smoke test (tray, Windows)
         if: runner.os == 'Windows'
-        run: python app/smoke_test.py --tray dist/${{ matrix.built }}
+        run: python app/smoke_test.py --tray unzipped/TunicBridge
       - name: Smoke test (tray, Linux on a virtual display)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb
-          xvfb-run -a python app/smoke_test.py --tray dist/${{ matrix.built }}
+          xvfb-run -a python app/smoke_test.py --tray dist/TunicBridge
       - name: Name the download
-        if: matrix.built != matrix.asset
-        run: mv dist/${{ matrix.built }} dist/${{ matrix.asset }}
+        if: runner.os == 'Linux'
+        run: mv dist/TunicBridge dist/${{ matrix.asset }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.asset }}
@@ -76,7 +105,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum -- * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*

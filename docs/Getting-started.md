@@ -24,6 +24,6 @@ Live update from the hosted page means a web page on the internet talking to the
 | Older Chrome, Edge, Firefox | Usually no prompt; it just works. | Nothing. |
 | Safari | No prompt. Live says the bridge is not reachable, and stays that way: Safari treats `http://127.0.0.1` as unsafe content on an https page and blocks it. | Use the app's own picker (Tunic Bridge app → **Open picker**), or `Start.bat`, Docker or Python (above): they can reach the bridge in Safari. |
 
-The Bridge app has to be running first, otherwise there is nothing to allow. More about the bridge: [Live update](Live-update.md). Maintainers testing this: [Testing the hosted picker](Testing-hosted.md).
+The Bridge app has to be running first, otherwise there is nothing to allow. On Windows it comes as `TunicBridge-windows.zip`: unzip it, start `TunicBridge.exe`; if Windows says it's a virus, see [Windows says it's a virus](../app/README.md#windows-says-its-a-virus). More about the bridge: [Live update](Live-update.md). Maintainers testing this: [Testing the hosted picker](Testing-hosted.md).
 
 Next: [Using the picker](Using-the-picker.md), or [Live update](Live-update.md) to send colors to a running game with the [Tunic Bridge app](../app/README.md).

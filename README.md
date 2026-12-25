@@ -35,7 +35,7 @@ The local options need a local server: the page loads ES modules. More options: 
 - **Stream control:** [Twitch chat](docs/Twitch-chat.md) `!tunic` commands, [channel points and bits](docs/Channel-points-and-bits.md), a [rainbow during hype trains](docs/Hype-train.md) and [StreamElements tips](docs/StreamElements-tips.md)
 
 ## Quick start: live update
-1. Start the bridge on the computer that runs the game: the [Tunic Bridge app](app/README.md) from the [latest release](https://github.com/tunic-tuner/tunic-tuner/releases/latest) (developers: `python tools/live_bridge.py`).
+1. Start the bridge on the computer that runs the game: the [Tunic Bridge app](app/README.md) from the [latest release](https://github.com/tunic-tuner/tunic-tuner/releases/latest): on Windows unzip `TunicBridge-windows.zip` and start `TunicBridge.exe` (if Windows calls it a virus: [why and what to do](app/README.md#windows-says-its-a-virus)). Developers: `python tools/live_bridge.py`.
 2. Turn on the emulator's remote control: see its page in the table above.
 3. In the picker, pick the game and tick **Live**.
 
