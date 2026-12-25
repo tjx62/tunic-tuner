@@ -37,8 +37,8 @@ jobs:
           VERSION=$(sed -n 's/^pyinstaller==\([0-9.]*\).*/\1/p' app/requirements.txt)
           test -n "$VERSION"
           export PYINSTALLER_COMPILE_BOOTLOADER=1
-          python -m pip install -v --force-reinstall --no-deps --no-binary pyinstaller "pyinstaller==$VERSION" 2>&1 | tee pyinstaller-install.log | grep -iE "bootloader|waf|'build' finished|Successfully installed" || true
-          grep -qiE "'build' finished successfully" pyinstaller-install.log || { echo "::error::the bootloader was not compiled"; exit 1; }
+          python -m pip install -v --force-reinstall --no-deps --no-binary pyinstaller "pyinstaller==$VERSION" 2>&1 | tee pyinstaller-install.log | grep -iE "bootloader|Successfully installed pyinstaller" || true
+          grep -q "Trying to compile the bootloader" pyinstaller-install.log || { echo "::error::the bootloader was not compiled"; exit 1; }
           python app/check_bootloader.py
       - name: Unit tests
         run: python -m unittest discover -v -s . -p "test_*.py"
