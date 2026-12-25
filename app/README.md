@@ -3,20 +3,34 @@
 The default way to run the live bridge (the `bridge/` package): a settings page and a tray icon, no Python or terminal. `python tools/live_bridge.py` is the alternative for developers and advanced users. The app starts every service `tools/live_bridge.py` starts (RetroArch, Ship of Harkinian, Azahar, Project64 and Twitch chat), from the same code (`bridge/services.py`).
 
 ## Download
-CI (`.github/workflows/bridge-app.yml`) builds `TunicBridge.exe` (Windows) and `TunicBridge-linux-x86_64` as workflow artifacts; `v*` tags attach them to a GitHub release. Double-click the exe: no Python or terminal. On Linux, `chmod +x` it first. The exe is not signed, so Windows may warn before the first run. It has no console: messages go to `app.log` next to the settings file.
+CI (`.github/workflows/bridge-app.yml`) builds `TunicBridge-windows.zip` and `TunicBridge-linux-x86_64` as workflow artifacts; `v*` tags attach them, with `SHA256SUMS.txt`, to a GitHub release.
+
+- **Windows:** unzip `TunicBridge-windows.zip` (right-click, Extract All) to a folder you keep, such as `Documents\TunicBridge`, then double-click `TunicBridge\TunicBridge.exe`. Don't run it from inside the zip, and keep the `_internal` folder next to the exe. "Start with Windows" points at the exe in that folder, so move the folder first, then switch it on. The exe is not signed, so Windows may warn before the first run (see [Windows says it's a virus](#windows-says-its-a-virus)).
+- **Linux:** one file, `TunicBridge-linux-x86_64`; `chmod +x` it first.
+
+The app has no console: messages go to `app.log` next to the settings file.
 
 ## Verify your download
-Each release also has a `SHA256SUMS` file and a signed build provenance attestation. In the folder with the downloaded files:
+Each release also has a `SHA256SUMS.txt` file and a signed build provenance attestation. In the folder with the downloaded files:
 
-    sha256sum -c SHA256SUMS --ignore-missing
+    sha256sum -c SHA256SUMS.txt --ignore-missing
 
-On Windows (PowerShell), compare the result with the line for your file in `SHA256SUMS`:
+On Windows (PowerShell), compare the result with the line for your file in `SHA256SUMS.txt`:
 
-    Get-FileHash .\TunicBridge.exe -Algorithm SHA256
+    Get-FileHash .\TunicBridge-windows.zip -Algorithm SHA256
 
 To check that GitHub Actions built the file from this repository (needs the [GitHub CLI](https://cli.github.com/)):
 
-    gh attestation verify TunicBridge.exe -R tunic-tuner/tunic-tuner
+    gh attestation verify TunicBridge-windows.zip -R tunic-tuner/tunic-tuner
+
+## Windows says it's a virus
+The app is open source but not code-signed yet, and it opens a local port and can start with Windows: things scanners score as suspicious. Microsoft Defender sometimes flags such builds by a guess (for example `Trojan:Win32/Wacatac.B!ml`, a machine-learning verdict, not a match with known malware). To lower the odds, the Windows build is a folder (nothing unpacks itself into `%TEMP%`), its bootloader is compiled by CI from source, and the exe carries product and version information.
+
+If Windows still complains:
+
+1. Check the download: the SHA-256 of `TunicBridge-windows.zip` must equal its line in the release's `SHA256SUMS.txt` (command above). If it differs, delete it and download again.
+2. If it matches, you can restore the file from Defender's protection history (Windows Security, Virus & threat protection, Protection history), or build it yourself (below).
+3. Report the false positive so Microsoft fixes it: <https://www.microsoft.com/en-us/wdsi/filesubmission> (choose "Software developer", upload the zip, say it is a false positive). Players can send it too.
 
 ## Updates
 On start, and from **Check for updates**, the app asks the GitHub releases API for the newest `v*` release and shows a link when it is newer than `app/version.py`. Failures are silent (GitHub answers only for a public repository, since the app sends no sign-in). To release: change `app/version.py`, then push the matching `v*` tag; CI refuses a tag that differs.
@@ -26,7 +40,7 @@ From the repo root:
 
     python -m pip install -r app/requirements.txt
     python -m PyInstaller app/bridge_app.spec
-    python app/smoke_test.py dist/TunicBridge          # dist\TunicBridge.exe on Windows
+    python app/smoke_test.py dist/TunicBridge          # Windows: the dist\TunicBridge folder (TunicBridge.exe inside)
 
 Add `--tray` to the smoke test to also start the tray icon (needs a desktop, or `xvfb-run`).
 

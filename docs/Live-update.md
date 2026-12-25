@@ -18,7 +18,7 @@ Tick **Live** in the picker and the tunic changes in the running game while you 
 The Switch 2 remake models are preview only: no live update.
 
 ## The bridge
-- **Tunic Bridge app (recommended):** download `TunicBridge.exe` (Windows) or `TunicBridge-linux-x86_64` from the [latest release](https://github.com/tunic-tuner/tunic-tuner/releases/latest) and start it. No Python, no terminal; a settings page (`http://127.0.0.1:8814/`) and a tray icon. Every setting below is on that page: see [app/README.md](../app/README.md).
+- **Tunic Bridge app (recommended):** download `TunicBridge-windows.zip` (unzip it, then start `TunicBridge.exe` inside; if Windows warns, see [Windows says it's a virus](../app/README.md#windows-says-its-a-virus)) or `TunicBridge-linux-x86_64` from the [latest release](https://github.com/tunic-tuner/tunic-tuner/releases/latest) and start it. No Python, no terminal; a settings page (`http://127.0.0.1:8814/`) and a tray icon. Every setting below is on that page: see [app/README.md](../app/README.md).
 - **Command line (developers, advanced):** `python tools/live_bridge.py` from the repo folder. Python 3 standard library only, nothing to install; `--help` lists its options. The app and the command line both use port 8814, so run one at a time.
 
 ![The Tunic Bridge app's settings page: game target, connection addresses, app options and live log](images/bridge-app.png)

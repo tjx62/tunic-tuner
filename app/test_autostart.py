@@ -16,12 +16,12 @@ class FakeRegistry(dict):
 class WindowsTests(unittest.TestCase):
     def setUp(self):
         self.registry = FakeRegistry(Other='keep')
-        self.auto = autostart.WindowsAutostart([r'C:\Program Files\TunicBridge.exe'], self.registry)
+        self.auto = autostart.WindowsAutostart([r'C:\Users\Tunic Fan\Documents\TunicBridge\TunicBridge.exe'], self.registry)
 
     def test_enable_disable(self):
         self.assertIsNone(self.auto.command())
         self.auto.enable()
-        self.assertEqual(self.registry['TunicBridge'], r'"C:\Program Files\TunicBridge.exe"')
+        self.assertEqual(self.registry['TunicBridge'], r'"C:\Users\Tunic Fan\Documents\TunicBridge\TunicBridge.exe"')
         self.auto.disable()
         self.auto.disable()     # twice is fine
         self.assertEqual(self.registry, {'Other': 'keep'})
@@ -70,6 +70,9 @@ class DefaultTests(unittest.TestCase):
         self.assertIsNone(autostart.default('darwin'))
 
     def test_launch_args(self):
+        # the one-folder Windows build: sys.executable is the exe inside the unzipped folder
+        exe = r'C:\Users\Tunic Fan\Documents\TunicBridge\TunicBridge.exe'
+        self.assertEqual(autostart.launch_args('win32', True, exe), [exe])
         self.assertEqual(autostart.launch_args('linux', True, '/opt/TunicBridge'), ['/opt/TunicBridge'])
         self.assertEqual(autostart.launch_args('linux', False, '/usr/bin/python3'),
                          ['/usr/bin/python3', str(autostart.SCRIPT)])

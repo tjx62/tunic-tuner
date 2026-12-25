@@ -68,7 +68,7 @@ Everything else, including lookalikes (`https://tjx62.github.io` (the old origin
 | `GET/PUT /chat/config` (loopback pages only) | Read or replace the `!tunic` chat rules (cooldowns, who may use it, blocked colours, `enabled`, which channel point rewards count, whether bits cheers count and from how many bits, whether tips count and from what amount) |
 | `GET /chat/recent` (loopback pages only) | Recent chat commands, reward redemptions, bits cheers and tips, with usernames (for tips, the name the tipper typed), what they typed, the bits cheered and the tip amounts |
 
-The Twitch routes exist only in `tools/live_bridge.py`; the desktop app does not serve them (verified: 404). No endpoint returns or accepts a Twitch or StreamElements token.
+The Twitch routes are the CLI's; the desktop app serves them too, under the same loopback-only and `Host` rules. No endpoint returns or accepts a Twitch or StreamElements token.
 
 **Protects against:** a web page on a normal site (`https://evil.example`) cannot read or change anything through a browser: reads and writes both carry or imply an `Origin` and are refused (`tests/test_twitch_http.py::test_other_sites_are_refused_before_anything_happens`). Preflights from foreign origins get 403. Loopback-only binding keeps other machines out.
 
