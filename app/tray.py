@@ -1,4 +1,4 @@
-"""Tray icon with Open and Quit. pystray and Pillow are imported only when a tray is actually made."""
+"""Tray icon with Open, Open picker and Quit. pystray and Pillow are imported only when a tray is actually made."""
 
 
 def _image():
@@ -10,7 +10,7 @@ def _image():
     return img
 
 
-def make_icon(on_open, on_quit):
+def make_icon(on_open, on_quit, on_picker=lambda: None):
     """A pystray Icon; run() blocks until stop()."""
     import pystray
 
@@ -19,5 +19,6 @@ def make_icon(on_open, on_quit):
         icon.stop()
 
     menu = pystray.Menu(pystray.MenuItem('Open', lambda icon, item: on_open(), default=True),
+                        pystray.MenuItem('Open picker', lambda icon, item: on_picker()),
                         pystray.MenuItem('Quit', quit_))
     return pystray.Icon('TunicBridge', _image(), 'Tunic Bridge', menu)

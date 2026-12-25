@@ -162,6 +162,63 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(request(self.url + 'settings', headers=hosted)[0], 403)
         self.assertEqual(settings.load(self.path), self.config)
 
+    def test_picker_address_validated_over_http(self):
+        self.assertEqual(self.get_json('settings')['settings']['picker_url'], settings.HOSTED_PICKER_URL)
+        for bad in ('http://example.com/', 'https://u:p@example.com/', 'javascript:alert(1)', 'https://a b/', '', 5):
+            code, body = request(self.url + 'settings', {'picker_url': bad})
+            self.assertEqual(code, 400, bad)
+            self.assertIn('Picker address', json.loads(body)['fields']['picker_url'])
+        self.assertEqual(settings.load(self.path), self.config)
+
+    def test_picker_origin_applies_at_once_and_only_to_colour_routes(self):
+        mine = {'Origin': 'https://me.example:8443'}
+        self.assertEqual(request(self.url + 'status', headers=mine)[0], 403)
+        code, body = request(self.url + 'settings', {'picker_url': 'https://me.example:8443/tunic/index.html'})
+        self.assertEqual((code, json.loads(body)['restart_required']), (200, False))    # no restart
+        for route in ('status', 'state'):
+            self.assertEqual(request(self.url + route, headers=mine)[0], 200, route)
+        self.assertEqual(request(self.url + 'colors?target=soh', {'goron': '#AABBCC'}, mine)[0], 200)
+        self.assertEqual(request(self.url + 'restore?target=soh', b'', mine)[0], 200)
+        # never Twitch or chat, never the app's own routes
+        for route in ('twitch/status', 'chat/config'):
+            self.assertEqual(request(self.url + route, headers=mine)[0], 403, route)
+        for route in ('twitch/login', 'twitch/logout', 'chat/config'):
+            self.assertEqual(request(self.url + route, {}, mine)[0], 403, route)
+        self.assertEqual(request(self.url + 'chat/config', {}, dict(mine, **{'Content-Type': 'application/json'}))[0], 403)
+        for route, body in (('settings', {'picker_url': 'https://evil.example/'}), ('streamelements/token', {'token': 'x'}),
+                            ('update', {})):
+            self.assertEqual(request(self.url + route, body, mine)[0], 403, route)
+        self.assertEqual(request(self.url + 'settings', headers=mine)[0], 403)
+        # another origin on the same host, or a lookalike, is still refused
+        for other in ('https://me.example', 'https://me.example:8444', 'http://me.example:8443',
+                      'https://me.example:8443.evil.com', 'https://evil.example'):
+            self.assertEqual(request(self.url + 'status', headers={'Origin': other})[0], 403, other)
+        # only one extra origin at a time: a new address replaces the old origin
+        request(self.url + 'settings', {'picker_url': 'https://other.example/'})
+        self.assertEqual(request(self.url + 'status', headers=mine)[0], 403)
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'https://other.example'})[0], 200)
+        # a loopback address (or the hosted reset) needs nothing, and the extra origin is gone
+        request(self.url + 'settings', {'picker_url': 'http://localhost:8813/index.html'})
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'https://other.example'})[0], 403)
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'http://localhost:8813'})[0], 200)
+        request(self.url + 'settings', {'picker_url': settings.HOSTED_PICKER_URL})
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'https://tunic-tuner.github.io'})[0], 200)
+
+    def test_saved_picker_origin_is_accepted_after_a_restart(self):
+        settings.save(dict(self.config, picker_url='https://me.example/x'), self.path)
+        h = server.make_app_handler(self.bridge.core, self.path, dict(self.config))
+        self.assertTrue(h.origin_ok('https://me.example'))
+        self.assertFalse(h.origin_ok('https://evil.example'))
+
+    def test_only_the_apps_own_page_can_change_the_picker_address(self):
+        change = {'picker_url': 'https://evil.example/'}
+        for headers in ({'Origin': 'https://evil.example'}, {'Origin': 'http://localhost:8813'},
+                        {'Origin': 'http://127.0.0.1:9'}, {'Origin': 'https://tunic-tuner.github.io'},
+                        {'Origin': 'null'}, {'Host': 'evil.example'}):
+            self.assertEqual(request(self.url + 'settings', change, headers)[0], 403, headers)
+        self.assertEqual(settings.load(self.path)['picker_url'], settings.HOSTED_PICKER_URL)
+        self.assertEqual(request(self.url + 'status', headers={'Origin': 'https://evil.example'})[0], 403)
+
     def test_start_with_os(self):
         for on in (True, False):
             code, body = request(self.url + 'settings', {'start_with_os': on})

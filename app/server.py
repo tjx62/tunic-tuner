@@ -60,9 +60,12 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
     log = log or LogBuffer()
     link = link or BrowserLink(log)
     updates = updates or UpdateChecker()
+    # the one extra origin the saved Picker address asks for; read per request, replaced when the setting is saved
+    picker_origin = [settings.picker_origin(settings.load(path)['picker_url'])]
 
     class H(bridge.http_api.make_handler(core.ra, core.sail, core, twitch, extra_origins=extra_origins,
-                                         audit=lambda line: log.add(line))):
+                                         audit=lambda line: log.add(line),
+                                         live_origins=lambda: (picker_origin[0],) if picker_origin[0] else ())):
         def _reply(self, code, body, kind='application/json'):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
@@ -227,6 +230,10 @@ def make_app_handler(core, path, active, log=None, link=None, auto=None, updates
                         except OSError:
                             pass
                     return self._reply(500, {'error': 'could not save: %s' % e})
+                if 'picker_url' in data:
+                    picker_origin[0] = settings.picker_origin(saved['picker_url'])      # live, no restart
+                    if saved['picker_url'] != before['picker_url']:
+                        log.add('Bridge: accepting the picker origin %s' % (picker_origin[0] or 'of this computer only'))
                 changed = ['%s = %s' % (k, saved[k]) for k in data if saved[k] != before[k]]
                 if changed:
                     log.add('Settings saved: %s' % ', '.join(changed))

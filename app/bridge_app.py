@@ -28,13 +28,18 @@ def ensure_streams(folder):
     sys.stderr = sys.stderr or log
 
 
+def open_picker(opener, path):
+    """Open the saved Picker address in the default browser."""
+    opener(settings.load(path)['picker_url'])
+
+
 def main(argv=None, opener=webbrowser.open, stop=None):
     """`opener` and `stop` (an Event that ends a --no-tray run) are there for tests."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--no-tray', action='store_true', help='run without a tray icon')
     p.add_argument('--allow-origin', action='append', default=[], metavar='ORIGIN',
                    help='also accept this page origin, exactly, e.g. https://localhost:8443 (repeatable; https only; '
-                        'the hosted picker is always accepted). Also: TUNIC_BRIDGE_ORIGINS, comma separated')
+                        'the hosted picker and the saved Picker address are always accepted). Also: TUNIC_BRIDGE_ORIGINS, comma separated')
     p.add_argument('--quit-file', type=Path, help=argparse.SUPPRESS)   # quit once this file exists (smoke test)
     path = settings.settings_path()
     ensure_streams(path.parent)
@@ -77,19 +82,20 @@ def main(argv=None, opener=webbrowser.open, stop=None):
                 if not a.quit_file:
                     bridge.updates.check_async()
 
-            return _wait(a.no_tray, bridge.url, opener, stop or threading.Event(), a.quit_file, ready)
+            return _wait(a.no_tray, bridge.url, opener, stop or threading.Event(), a.quit_file, ready,
+                         lambda: open_picker(opener, path))
         finally:
             bridge.stop()
     finally:
         instance.release()
 
 
-def _wait(no_tray, url, opener, stop, quit_file=None, ready=lambda: None):
+def _wait(no_tray, url, opener, stop, quit_file=None, ready=lambda: None, on_picker=lambda: None):
     """Block until Quit, Ctrl+C, SIGTERM or `quit_file` appearing. `ready` runs once those are listened for."""
     icon = None
     if not no_tray:
         try:
-            icon = tray.make_icon(lambda: opener(url), stop.set)
+            icon = tray.make_icon(lambda: opener(url), stop.set, on_picker)
         except Exception as e:      # not installed, or no display: pystray raises various types
             print('No tray icon (%s). Install app/requirements.txt or use --no-tray.' % e, file=sys.stderr)
             return 1

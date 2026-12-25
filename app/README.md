@@ -38,7 +38,7 @@ From the repo root, Python 3.9+:
 
 Without a tray (nothing to install): `python app/bridge_app.py --no-tray`, Ctrl+C to stop.
 
-The settings page is at `http://127.0.0.1:8814/` (game target and its connection, picker link, Sail port, RetroArch and Azahar addresses, live log), next to the bridge's `/status`, `/state`, `/colors`, `/restore`, `/twitch/*` and `/chat/*`. The tray menu has **Open** and **Quit**. Starting it a second time opens the running app's page and exits. Stop `tools/live_bridge.py` first: both use the same ports.
+The settings page is at `http://127.0.0.1:8814/` (game target and its connection, Picker address and Open picker,  Sail port, RetroArch and Azahar addresses, live log), next to the bridge's `/status`, `/state`, `/colors`, `/restore`, `/twitch/*` and `/chat/*`. The tray menu has **Open** (this page), **Open picker** (the Picker address in your browser) and **Quit**. The app carries no picker of its own. Starting it a second time opens the running app's page and exits. Stop `tools/live_bridge.py` first: both use the same ports.
 
 On Linux the tray needs a desktop with a system tray (see the pystray docs for its backends).
 
@@ -48,6 +48,7 @@ Stored in `%APPDATA%\TunicBridge\settings.json` (Windows) or `$XDG_CONFIG_HOME/t
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `game_target` | `retroarch` | `soh`, `retroarch`, `azahar` or `pj64` (OoT3D, Europe or USA Rev 1); stored for the app, the picker still chooses the target per request |
+| `picker_url` | the hosted picker, `https://tunic-tuner.github.io/tunic-tuner/index.html?mode=3d` | **Picker address**: what **Open picker** (settings page and tray menu) opens. `https://` or `http://` on `localhost`, `127.0.0.1`, `[::1]`; no user name or password. Its origin is accepted by the bridge at once, no restart (colors, status and state routes only; never `/twitch/*` or `/chat/*`). Use it for your own copy: `Start.bat`, Docker or your own https site. **Use the hosted picker** resets it |
 | `http_port` | `8814` | page and bridge API (change the picker's bridge address to match) |
 | `sail_port` | `43384` | Ship of Harkinian connects here; `0` = off |
 | `retroarch` | `127.0.0.1:55355` | RetroArch network command `host:port` |
