@@ -3,7 +3,7 @@
 What is served is a fixed table built once: URL path -> file. A request is looked up in that table by exact
 name, never turned into a file path, so `..`, `%2e%2e`, absolute paths and backslashes cannot reach anything else.
 The file list is tools/build_pages.py's (FILES and DIRS), the one the hosted site is built from. From source the
-files are read from the repo; in the exe they are bundled by app/bridge_app.spec under `picker/` in sys._MEIPASS.
+files are read from the repo; in the exe they are bundled by app/bridge_app.spec under `picker/` in the bundle folder (sys._MEIPASS: _internal/ in the Windows one-folder build).
 """
 import mimetypes
 import os

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoke test of a built (or source) bridge app: start it, GET /status and /, quit it cleanly.
 
-  python app/smoke_test.py dist/TunicBridge          # headless (--no-tray)
+  python app/smoke_test.py dist/TunicBridge          # headless (--no-tray); a one-folder build's folder works too
   python app/smoke_test.py --tray dist/TunicBridge   # with the tray icon; needs a desktop or xvfb-run
   python app/smoke_test.py python app/bridge_app.py  # from source
 
@@ -135,7 +135,7 @@ def check_picker(url):
 
 
 def kill_tree(proc):
-    """A one-file exe is two processes (unpacker and app): end both."""
+    """A one-file exe is two processes (unpacker and app), a console launcher may have children: end the tree."""
     if os.name == 'nt':
         subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
     else:
@@ -205,6 +205,9 @@ def main(argv=None):
     if not a.command:
         p.error('say what to run')
     command = list(a.command)
+    if os.path.isdir(command[0]):      # a one-folder build: the exe inside it, named like the folder
+        exe = Path(command[0]) / (Path(command[0]).name + ('.exe' if os.name == 'nt' else ''))
+        command[0] = str(exe)
     if os.path.isfile(command[0]):
         command[0] = os.path.abspath(command[0])
     try:
