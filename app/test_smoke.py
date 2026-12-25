@@ -30,6 +30,13 @@ class HelperTests(unittest.TestCase):
             with self.assertRaises(smoke_test.SmokeError):
                 smoke_test.check_twitch_status(bad)
 
+    def test_check_picker_setting(self):
+        body = json.dumps({'settings': {'picker_url': settings.HOSTED_PICKER_URL}}).encode()
+        self.assertEqual(smoke_test.check_picker_setting(body), settings.HOSTED_PICKER_URL)
+        for bad in (b'nope', b'[]', b'{"settings": {"picker_url": "http://x/"}}', b'{"settings": {}}'):
+            with self.assertRaises(smoke_test.SmokeError):
+                smoke_test.check_picker_setting(bad)
+
     def test_check_pj64(self):
         with socket.create_server(('127.0.0.1', 0)) as srv:
             port = srv.getsockname()[1]

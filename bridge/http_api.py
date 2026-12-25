@@ -73,11 +73,13 @@ def _print_audit(line):
 TWITCH_POSTS = ('/twitch/login', '/twitch/logout', '/twitch/connect', '/twitch/disconnect')
 
 
-def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None, extra_origins=(), audit=None):
+def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None, extra_origins=(), audit=None,
+                 live_origins=None):
     """The page's HTTP API. Pass `core` to share one state with other color sources (chat, the app).
     `twitch` (a TwitchService) adds the /twitch/* and /chat/* routes.
     `audit(line)` gets one line per sensitive change (default: print it). Never a token.
-    Allowed page origins: the loopback ones, HOSTED_ORIGIN and `extra_origins`; exact match, never a wildcard."""
+    Allowed page origins: the loopback ones, HOSTED_ORIGIN, `extra_origins` and what `live_origins()` returns now
+    (the app's saved Picker address; read on every request, so a change applies at once); exact match, never a wildcard."""
     allowed = {HOSTED_ORIGIN} | {clean_origin(o) for o in extra_origins}
     audit = audit or _print_audit
     core = core or Core(ra, sail, azahar=azahar, pj64=pj64)
@@ -88,7 +90,7 @@ def make_handler(ra, sail=None, core=None, twitch=None, azahar=None, pj64=None, 
 
         @staticmethod
         def origin_ok(o):
-            return bool(o) and (o in allowed or bool(ORIGIN.match(o)))
+            return bool(o) and (o in allowed or bool(ORIGIN.match(o)) or (live_origins is not None and o in live_origins()))
 
         def log_message(self, *a):
             pass

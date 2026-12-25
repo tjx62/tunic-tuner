@@ -17,7 +17,8 @@ class SettingsTests(unittest.TestCase):
                                              'azahar': '127.0.0.1:%d' % bridge.outputs.AZAHAR_PORT, 'start_with_os': False,
                                              'pj64_port': bridge.PJ64_PORT, 'bind': '127.0.0.1',
                                              'twitch_connect_on_start': False, 'twitch_channel': '',
-                                             'twitch_client_id': bridge.twitch_auth.CLIENT_ID})
+                                             'twitch_client_id': bridge.twitch_auth.CLIENT_ID,
+                                             'picker_url': 'https://tunic-tuner.github.io/tunic-tuner/index.html?mode=3d'})
 
     def test_missing_file(self):
         self.assertEqual(settings.load(self.path), settings.DEFAULTS)
@@ -25,7 +26,8 @@ class SettingsTests(unittest.TestCase):
     def test_save_load(self):
         want = {'game_target': 'soh', 'http_port': 9000, 'sail_port': 0, 'retroarch': '10.0.0.2:1234',
                 'azahar': '10.0.0.3:45987', 'start_with_os': True, 'pj64_port': 0, 'bind': '0.0.0.0',
-                'twitch_connect_on_start': True, 'twitch_channel': 'somebody', 'twitch_client_id': 'abcDEF0123456789'}
+                'twitch_connect_on_start': True, 'twitch_channel': 'somebody', 'twitch_client_id': 'abcDEF0123456789',
+                'picker_url': 'https://me.example:8443/tunic/index.html?mode=3d'}
         settings.save(want, self.path)
         self.assertEqual(settings.load(self.path), want)
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
@@ -76,6 +78,31 @@ class SettingsTests(unittest.TestCase):
                ('twitch_client_id', 'has space in it!'), ('twitch_client_id', 5))
         for key, value in bad:
             self.assertIsNotNone(settings.problem(key, value), (key, value))
+
+    def test_picker_url_good(self):
+        for url in (settings.HOSTED_PICKER_URL, 'https://example.com', 'https://example.com:8443/a/b.html?x=1#y',
+                    'http://localhost:8813/index.html?mode=3d', 'http://127.0.0.1/', 'http://[::1]:9/index.html',
+                    'https://localhost:8443/', 'HTTPS://Example.COM/'):
+            self.assertIsNone(settings.problem('picker_url', url), url)
+
+    def test_picker_url_bad(self):
+        bad = ('', None, 5, 'example.com', 'ftp://example.com/', 'javascript:alert(1)', 'file:///c:/x.html',
+               'data:text/html,hi', 'http://example.com/', 'http://192.168.1.5:8813/', 'https://',
+               'https://user:pw@example.com/', 'https://user@example.com/', 'https://example.com@evil.com/',
+               'https://exa mple.com/', 'https://example.com/a b', ' https://example.com/', 'https://example.com/\n',
+               'https://example.com/\t', 'https://example.com\\@evil.com/', 'https://example.com:99999/',
+               'https://example.com:0/', 'https://example.com:abc/', 'https://[2001:db8::1]/', 'http://localhost@evil.com/',
+               'https://example.com/' + 'a' * 300, 'https://exämple.com/', 'https://*.example.com/')
+        for url in bad:
+            self.assertIsNotNone(settings.problem('picker_url', url), repr(url))
+
+    def test_picker_origin(self):
+        self.assertEqual(settings.picker_origin(settings.HOSTED_PICKER_URL), 'https://tunic-tuner.github.io')
+        self.assertEqual(settings.picker_origin('HTTPS://Me.Example:443/x/index.html?a=1'), 'https://me.example')
+        self.assertEqual(settings.picker_origin('https://me.example:8443/x'), 'https://me.example:8443')
+        for loopback in ('http://localhost:8813/', 'http://127.0.0.1/', 'http://[::1]:5/', 'https://localhost:8443/'):
+            self.assertIsNone(settings.picker_origin(loopback))
+        self.assertIsNone(settings.picker_origin('http://example.com/'))
 
     def test_windows_path(self):
         self.assertEqual(settings.config_dir('win32', {'APPDATA': '/roaming'}), Path('/roaming') / 'TunicBridge')

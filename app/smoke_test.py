@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Smoke test of a built (or source) bridge app: start it, GET /status and /, quit it cleanly.
 
-  python app/smoke_test.py dist/TunicBridge          # headless (--no-tray)
+  python app/smoke_test.py dist/TunicBridge          # headless (--no-tray); a one-folder build's folder works too
   python app/smoke_test.py --tray dist/TunicBridge   # with the tray icon; needs a desktop or xvfb-run
   python app/smoke_test.py python app/bridge_app.py  # from source
 
 The app gets its own temporary settings folder and free ports, so a running copy is not disturbed.
 """
-import argparse, json, os, random, signal, socket, subprocess, sys, tempfile, time, urllib.request
+import argparse, json, os, random, signal, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -107,8 +107,20 @@ def check_twitch_status(body):
     return data
 
 
+def check_picker_setting(body):
+    """The app carries no picker of its own: its Picker address is the hosted one until the user changes it."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise SmokeError('/settings is not JSON: %r' % body[:200])
+    got = data.get('settings', {}).get('picker_url') if isinstance(data, dict) else None
+    if got != settings.HOSTED_PICKER_URL:
+        raise SmokeError('Picker address is %r, not the hosted picker' % (got,))
+    return got
+
+
 def kill_tree(proc):
-    """A one-file exe is two processes (unpacker and app): end both."""
+    """A one-file exe is two processes (unpacker and app), a console launcher may have children: end the tree."""
     if os.name == 'nt':
         subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
     else:
@@ -144,6 +156,14 @@ def run(command, tray=False, timeout=60, settle=3):
             print('Project64 port %d accepts connections' % pj64)
             twitch = check_twitch_status(get(url + 'twitch/status'))
             print('GET %stwitch/status -> signed_in %s, connected %s' % (url, twitch['signed_in'], twitch['connected']))
+            print('Picker address: %s' % check_picker_setting(get(url + 'settings')))
+            try:
+                get(url + 'picker/')
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise SmokeError('GET /picker/ answered %s, expected 404 (the app has no bundled picker)' % e.code)
+            else:
+                raise SmokeError('GET /picker/ answered: the app must not carry its own picker')
             if tray:        # a tray that cannot start ends the app right after the server is up
                 time.sleep(settle)
                 if proc.poll() is not None:
@@ -177,6 +197,9 @@ def main(argv=None):
     if not a.command:
         p.error('say what to run')
     command = list(a.command)
+    if os.path.isdir(command[0]):      # a one-folder build: the exe inside it, named like the folder
+        exe = Path(command[0]) / (Path(command[0]).name + ('.exe' if os.name == 'nt' else ''))
+        command[0] = str(exe)
     if os.path.isfile(command[0]):
         command[0] = os.path.abspath(command[0])
     try:

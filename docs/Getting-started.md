@@ -22,6 +22,8 @@ Live update from the hosted page means a web page on the internet talking to the
 | Older Chrome, Edge, Firefox | Usually no prompt; it just works. | Nothing. |
 | Safari | No prompt. Live says the bridge is not reachable, and stays that way: Safari treats `http://127.0.0.1` as unsafe content on an https page and blocks it. | Use a local picker: `Start.bat`, Docker or Python (above), which can reach the bridge in Safari. |
 
-The Bridge app has to be running first, otherwise there is nothing to allow. More about the bridge: [Live update](Live-update.md). Maintainers testing this: [Testing the hosted picker](Testing-hosted.md).
+**Open picker and your own copy.** The [Bridge app](../app/README.md) does not carry a picker. Its **Open picker** button (settings page and tray menu) opens the **Picker address** setting: the hosted picker by default. To use your own copy, serve the repo (`Start.bat`, Docker, or your own https site) and put its address in **Picker address** (`https://` or `http://localhost:<port>/index.html?mode=3d`); **Use the hosted picker** resets it. The bridge accepts that address's origin at once, no restart (colors and status only; the Twitch panel needs a picker on this computer, `localhost`). The hosted page needs the internet: to play offline, self-host locally with `Start.bat` or Docker.
+
+The Bridge app has to be running first, otherwise there is nothing to allow. On Windows it comes as `TunicBridge-windows.zip`: unzip it, start `TunicBridge.exe`; if Windows says it's a virus, see [Windows says it's a virus](../app/README.md#windows-says-its-a-virus). More about the bridge: [Live update](Live-update.md). Maintainers testing this: [Testing the hosted picker](Testing-hosted.md).
 
 Next: [Using the picker](Using-the-picker.md), or [Live update](Live-update.md) to send colors to a running game with the [Tunic Bridge app](../app/README.md).

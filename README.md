@@ -7,10 +7,8 @@ Pick a tunic color, see its true in-game shade and try it on Young & Adult Link 
 **Full documentation: the [Wiki](https://github.com/tunic-tuner/tunic-tuner/wiki)**, also in [`docs/`](docs/Home.md).
 
 ## Run
-- **Hosted (easiest):** open <https://tunic-tuner.github.io/tunic-tuner/>. Nothing to install; for Live update you still run the [Tunic Bridge app](app/README.md) and allow the browser's "access other apps on this device" prompt. Safari can't do Live from the hosted page ([browsers](docs/Getting-started.md#browsers-and-the-hosted-picker)).
-- **Windows, local:** double-click `Start.bat`, which opens <http://localhost:8812/index.html>.
-- **Docker, local:** `docker compose up -d`, then open <http://localhost:8812/index.html>.
-- **Python:** `python -m http.server 8813`, then open <http://localhost:8813/index.html>.
+- **Hosted (easiest):** open <https://tunic-tuner.github.io/tunic-tuner/>. Nothing to install; for Live update you still run the [Tunic Bridge app](app/README.md) and allow the browser's "access other apps on this device" prompt. Safari can't do Live from the hosted page ([browsers](docs/Getting-started.md#browsers-and-the-hosted-picker)). The Bridge app's **Open picker** opens the hosted picker, or your own copy if you set **Picker address** ([how](docs/Getting-started.md#browsers-and-the-hosted-picker)). The hosted page needs the internet: to play offline, run your own copy with `Start.bat` or Docker.
+- **Developers:** `Start.bat` (Windows, <http://localhost:8812/index.html>), `docker compose up -d` (same address) or `python -m http.server 8813` (<http://localhost:8813/index.html>).
 
 The local options need a local server: the page loads ES modules. More options: [Getting started](docs/Getting-started.md).
 
@@ -36,7 +34,7 @@ The local options need a local server: the page loads ES modules. More options: 
 - **Stream control:** [Twitch chat](docs/Twitch-chat.md) `!tunic` commands, [channel points and bits](docs/Channel-points-and-bits.md), a [rainbow during hype trains](docs/Hype-train.md) and [StreamElements tips](docs/StreamElements-tips.md)
 
 ## Quick start: live update
-1. Start the bridge on the computer that runs the game: the [Tunic Bridge app](app/README.md) from the [latest release](https://github.com/tunic-tuner/tunic-tuner/releases/latest) (developers: `python tools/live_bridge.py`).
+1. Start the bridge on the computer that runs the game: the [Tunic Bridge app](app/README.md) from the [latest release](https://github.com/tunic-tuner/tunic-tuner/releases/latest): on Windows unzip `TunicBridge-windows.zip` and start `TunicBridge.exe` (if Windows calls it a virus: [why and what to do](app/README.md#windows-says-its-a-virus)). Developers: `python tools/live_bridge.py`.
 2. Turn on the emulator's remote control: see its page in the table above.
 3. In the picker, pick the game and tick **Live**.
 
